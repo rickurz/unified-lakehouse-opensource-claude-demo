@@ -1,5 +1,5 @@
-# Gate mínimo: perfil min em Kind + cenários 1 a 7, no runner padrão (4 vCPU, 16 GB, 14 GB de disco).
-# Ainda vazio na F0: `make up` chega na F1 e `make demo` na F5.
+# Gate mínimo: perfil min em Kind no runner padrão (4 vCPU, 16 GB, 14 GB de disco).
+# F1: make up (cluster, bootstrap, Argo CD e smoke). `make demo` (cenários 1 a 7) entra na F5.
 name: gate-min
 
 on:
@@ -18,16 +18,63 @@ jobs:
   gate-min:
     name: gate mínimo (PROFILE=min)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
+    env:
+      PROFILE: min
+      # O Argo CD sincroniza do Git: no PR, o commit e o repositório de origem do PR (inclusive forks).
+      GIT_REPO_URL: ${{ github.event.pull_request.head.repo.clone_url || format('{0}/{1}.git', github.server_url, github.repository) }}
+      GIT_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Checkout
+      - name: Checkout (o mesmo commit que o Argo CD vai sincronizar)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.GIT_REVISION }}
           persist-credentials: false
 
-      - name: Gate ainda vazio
+      - name: Ferramentas fixadas (.mise.toml)
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: true
+
+      - name: make up PROFILE=min
+        run: make up PROFILE=min
+
+      - name: Recursos usados (RNF-11)
+        if: always()
         run: |
+          kubeconfig=infra/envs/dev/.state/work/kubeconfig
           {
             echo "## Gate mínimo"
-            echo "Ainda vazio: \`make up PROFILE=min\` chega na F1 e \`make demo\` (cenários 1 a 7) na F5."
+            [ -f infra/envs/dev/.state/work/up-seconds ] && echo "- Tempo de \`make up\`: $(( $(cat infra/envs/dev/.state/work/up-seconds) / 60 )) min (meta ≤ 15 min, RNF-07)"
+            echo "- Memória dos nós Kind (docker stats):"
+            echo '```'
+            docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}' $(docker ps -q --filter label=io.x-k8s.kind.cluster=lakehouse) || true
+            echo '```'
+            echo "- Imagens nos nós:"
+            echo '```'
+            for n in $(docker ps --format '{{.Names}}' --filter label=io.x-k8s.kind.cluster=lakehouse); do
+              docker exec "$n" crictl images -o json 2>/dev/null | jq -r --arg n "$n" '[.images[].size | tonumber] | add / 1024 / 1024 / 1024 | "\($n): \(. * 100 | floor / 100) GiB"' || true
+            done
+            echo '```'
+            [ -f "$kubeconfig" ] && echo "- Pods: $(kubectl --kubeconfig "$kubeconfig" --context kind-lakehouse get pods -A --no-headers 2>/dev/null | wc -l)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnóstico em caso de falha
+        if: failure()
+        run: |
+          kubeconfig=infra/envs/dev/.state/work/kubeconfig
+          [ -f "$kubeconfig" ] || exit 0
+          kc() { kubectl --kubeconfig "$kubeconfig" --context kind-lakehouse "$@"; }
+          kc get nodes -o wide || true
+          kc get pods -A -o wide || true
+          kc get applications.argoproj.io -n argocd -o wide || true
+          kc get events -A --sort-by=.lastTimestamp | tail -n 60 || true
+          for p in $(kc get pods -A --no-headers | awk '$4 != "Running" && $4 != "Completed" {print $1"/"$2}'); do
+            echo "::group::logs $p"
+            kc -n "${p%%/*}" logs "${p#*/}" --all-containers --tail=60 || true
+            echo "::endgroup::"
+          done
+
+      - name: make down
+        if: always()
+        run: make down PROFILE=min

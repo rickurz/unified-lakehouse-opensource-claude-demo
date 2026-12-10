@@ -1,5 +1,7 @@
 # Templates Helm não são YAML válido antes da renderização
 gitops/charts/*/templates/
+gitops/apps/templates/
+infra/modules/*/charts/*/templates/
 *.md
 .terraform/
 node_modules/

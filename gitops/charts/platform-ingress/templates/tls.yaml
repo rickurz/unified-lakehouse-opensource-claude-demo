@@ -1,0 +1,62 @@
+{{- if .Values.tls.devCA }}
+# CA de Dev: ClusterIssuer self-signed só para emitir a CA; a CA emite o resto.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+  labels:
+    {{- include "platform-ingress.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lakehouse-dev-ca
+  namespace: {{ .Values.tls.certManagerNamespace }}
+  labels:
+    {{- include "platform-ingress.labels" . | nindent 4 }}
+spec:
+  isCA: true
+  commonName: Lakehouse Dev CA
+  secretName: lakehouse-dev-ca
+  duration: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .Values.tls.issuerName }}
+  labels:
+    {{- include "platform-ingress.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: lakehouse-dev-ca
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lakehouse-wildcard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platform-ingress.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.tls.secretName }}
+  dnsNames:
+    - {{ .Values.baseDomain | quote }}
+    - {{ printf "*.%s" .Values.baseDomain | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: {{ .Values.tls.issuerName }}
+    kind: ClusterIssuer
+    group: cert-manager.io

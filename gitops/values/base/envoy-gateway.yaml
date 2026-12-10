@@ -1,0 +1,26 @@
+# Envoy Gateway (controlador). A imagem vem do versions.lock.yaml via app-of-apps.
+deployment:
+  replicas: 1
+  envoyGateway:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+
+certgen:
+  job:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+
+# Webhook de topologia (apiserver -> controlador:9443) não é necessário com 1 zona no Kind
+# e seria bloqueado em silêncio pelo default-deny (failurePolicy Ignore).
+topologyInjector:
+  enabled: false

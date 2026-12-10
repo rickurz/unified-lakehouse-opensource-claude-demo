@@ -54,9 +54,23 @@ inside_repo() {
   esac
 }
 
+# Verdadeiro se a flag aparece ao menos uma vez e TODAS as ocorrências apontam para o Kind
+# (kubectl/helm usam o último valor: "--context kind-lakehouse --context prod" vai para prod).
+only_kind_context() {
+  local s="$1" flag="$2" found=0 v
+  local re="(^|[[:space:]])${flag}(=|[[:space:]]+)([^[:space:]]+)(.*)$"
+  while [[ "$s" =~ $re ]]; do
+    v="$(unquote "${BASH_REMATCH[3]}")"
+    [ "$v" = "$KIND_CTX" ] || return 1
+    found=1
+    s="${BASH_REMATCH[4]}"
+  done
+  [ "$found" -eq 1 ]
+}
+
 check_kubectl() {
   local s="$1"
-  [[ "$s" =~ --context(=|[[:space:]]+)[\"\']?${KIND_CTX}([\"\'[:space:]]|$) ]] && return 0
+  only_kind_context "$s" --context && return 0
   [[ "$s" =~ ^kubectl[[:space:]]+(version[[:space:]]+--client|config[[:space:]]+(get-contexts|current-context)|kustomize|explain|completion|--help|help)([[:space:]]|$) ]] && return 0
   hook_block "kubectl só com --context ${KIND_CTX}. Comando: $s"
 }
@@ -64,14 +78,14 @@ check_kubectl() {
 check_helm() {
   local s="$1"
   [[ "$s" =~ ^helm[[:space:]]+(template|lint|unittest|version|repo|dependency|dep|show|pull|package|create|search|plugin|env|completion|--help|help)([[:space:]]|$) ]] && return 0
-  [[ "$s" =~ --kube-context(=|[[:space:]]+)[\"\']?${KIND_CTX}([\"\'[:space:]]|$) ]] && return 0
+  only_kind_context "$s" --kube-context && return 0
   hook_block "helm que acessa o cluster só com --kube-context ${KIND_CTX}. Comando: $s"
 }
 
 check_argocd() {
   local s="$1"
   [[ "$s" =~ ^argocd[[:space:]]+(version[[:space:]]+--client|completion|--help|help)([[:space:]]|$) ]] && return 0
-  [[ "$s" =~ --kube-context(=|[[:space:]]+)[\"\']?${KIND_CTX}([\"\'[:space:]]|$) ]] && return 0
+  only_kind_context "$s" --kube-context && return 0
   [[ "$s" =~ --server(=|[[:space:]]+)[\"\']?(https?://)?[A-Za-z0-9.-]*lakehouse\.localtest\.me ]] && return 0
   hook_block "argocd só contra o Kind (--kube-context ${KIND_CTX} ou servidor *.lakehouse.localtest.me). Comando: $s"
 }
@@ -137,9 +151,11 @@ check_rm() {
 
 # Divide em segmentos por ; && || | e quebras de linha.
 seg_cwd="$cwd"
+assigned_vars=""
 while IFS= read -r seg; do
   # Apara espaços e aberturas de subshell/grupo.
-  seg="$(printf '%s' "$seg" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^\$*[({][[:space:]]*//')"
+  # shellcheck disable=SC2016 # regex do sed: o $( é literal
+  seg="$(printf '%s' "$seg" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^\$(//' -e 's/^[({][[:space:]]*//')"
   [ -n "$seg" ] || continue
   # Remove prefixos que não mudam o comando efetivo.
   while :; do
@@ -153,8 +169,42 @@ while IFS= read -r seg; do
     esac
     seg="${seg#"${seg%%[![:space:]]*}"}"
   done
+  # Segmento que é só atribuição (ex.: H="/opt/bin/helm") não executa nada,
+  # mas o valor é lembrado para resolver um comando chamado por variável ($H ...).
+  if [[ "$seg" =~ ^([A-Za-z_][A-Za-z0-9_]*)=([^[:space:]]*)$ ]]; then
+    assigned_vars="${assigned_vars}${BASH_REMATCH[1]}=$(unquote "${BASH_REMATCH[2]}")"$'\n'
+    continue
+  fi
   first="$(unquote "${seg%% *}")"
+  # Resolve $VAR/${VAR} atribuídas no mesmo comando, inclusive em cadeia (H=$K; $H ...).
+  depth=0
+  while [[ "$first" =~ ^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$ ]]; do
+    var_name="${BASH_REMATCH[1]}"
+    resolved="$(printf '%s' "$assigned_vars" | sed -n "s/^${var_name}=//p" | tail -n 1)"
+    # Variável desconhecida: pode ser qualquer binário, então não dá para liberar.
+    [ -n "$resolved" ] || hook_block "comando chamado por variável não verificável (\$$var_name); use o nome do binário ou atribua a variável no mesmo comando."
+    first="$(unquote "$resolved")"
+    depth=$((depth + 1))
+    [ "$depth" -lt 5 ] || hook_block "cadeia de variáveis longa demais para verificar: $seg"
+  done
   first="${first##*/}"
+  first="${first#\\}"
+  # Nome do binário montado em tempo de execução (${K}ctl, kube$X, `cmd`) não é verificável.
+  # Bloqueia quando começa dinâmico ou quando o trecho literal inicial pode virar um binário
+  # vigiado; outros casos (ex.: linhas de texto dentro de strings multilinha) passam.
+  # Variável só no diretório (ex.: "$S/helm.exe") é aceita: o binário continua literal.
+  # shellcheck disable=SC1003 # '\' é a barra invertida literal
+  case "$first" in
+    *'$'* | *'`'* | *'\'*)
+      lead="${first%%[\$\`\\]*}"
+      [ -n "$lead" ] || hook_block "nome de comando com variável, substituição ou escape não é verificável: $first"
+      for guarded in kubectl helm argocd tofu terraform aws git rm; do
+        case "$guarded" in
+          "$lead"*) hook_block "nome de comando com variável, substituição ou escape não é verificável: $first" ;;
+        esac
+      done
+      ;;
+  esac
   first="${first%.exe}"
   # Normaliza a primeira palavra (caminho absoluto ou .exe).
   rest=""

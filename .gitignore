@@ -1,5 +1,7 @@
 # OpenTofu
 .terraform/
+# Módulos não têm lock; só as stacks em infra/envs/*/* versionam o .terraform.lock.hcl.
+infra/modules/**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tfplan
@@ -47,3 +49,6 @@ node_modules/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Ferramentas baixadas por scripts/tools (ex.: helm-unittest)
+.tools/

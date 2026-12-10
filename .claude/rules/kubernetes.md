@@ -5,7 +5,8 @@
 - Mudanças em apps da camada 2 vão pelo Git e são reconciliadas pelo Argo CD (`selfHeal: true`). `kubectl apply`/`edit` direto só para diagnóstico, e revertido depois.
 
 ## Onde cada coisa fica
-- ApplicationSets em `gitops/apps/`, filtrados por perfil via `gitops/profiles/{min,full}.yaml`.
+- App-of-apps em `gitops/apps/` (chart Helm, ADR 0002): cada app é uma entrada em `catalog` no `values.yaml`, ligada por perfil em `gitops/profiles/{min,full}.yaml` (chave `enabled`). Chart e imagens vêm de `versions.lock.yaml` (`lockComponent` + `lockValues`); nunca repita versão em values.
+- O Argo CD não cria namespaces (`CreateNamespace=false`): o namespace vem do `k8s-base` na stack `bootstrap`, já com PSA e default-deny.
 - Values em camadas: `gitops/values/base/<componente>.yaml` → `dev/` ou `prod/` sobrescrevem só o que muda.
 - Charts próprios em `gitops/charts/` (ex.: `polaris-bootstrap`, `polaris-console`, `demo`, `smoke-tests`), com testes `helm unittest`.
 - Chart e imagem de cada componente fixados em `versions.lock.yaml`. Use charts oficiais do projeto upstream e imagens upstream: **nunca Bitnami**.

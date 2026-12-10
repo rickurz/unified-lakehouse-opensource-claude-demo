@@ -1,0 +1,159 @@
+# Argo CD (camada 1) e a Application raiz que liga o app-of-apps de gitops/apps (camada 2).
+# Sem Dex: o login OIDC vai direto ao Keycloak a partir da F2. TLS termina no Envoy Gateway.
+
+locals {
+  argocd = one([for i in var.images : i if endswith(i.repo, "/argocd")])
+  valkey = one([for i in var.images : i if endswith(i.repo, "/valkey")])
+
+  # Sem isto, o Argo CD (>= 1.8) não avalia a saúde de Applications filhas e as sync waves
+  # do app-of-apps não esperam uma app ficar Healthy antes da próxima.
+  application_health_lua = <<-LUA
+    hs = {}
+    hs.status = "Progressing"
+    hs.message = ""
+    if obj.status ~= nil and obj.status.health ~= nil then
+      hs.status = obj.status.health.status
+      if obj.status.health.message ~= nil then
+        hs.message = obj.status.health.message
+      end
+    end
+    return hs
+  LUA
+
+  small = {
+    requests = { cpu = "50m", memory = "64Mi" }
+    limits   = { cpu = "500m", memory = "256Mi" }
+  }
+  tiny = {
+    requests = { cpu = "10m", memory = "32Mi" }
+    limits   = { cpu = "100m", memory = "64Mi" }
+  }
+
+  values = {
+    global = {
+      domain = var.domain
+      image = {
+        repository = local.argocd.repo
+        tag        = "${local.argocd.tag}@${local.argocd.digest}"
+      }
+      # As políticas do chart liberam ingress de qualquer origem no argocd-server
+      # (ingress: [{}]). O namespace já tem default-deny + same-namespace (k8s-base) e a
+      # entrada vem só do Envoy (gitops/charts/platform-ingress).
+      networkPolicy = { create = false }
+    }
+
+    configs = {
+      params = { "server.insecure" = true }
+      cm = {
+        "admin.enabled"                                          = true
+        "resource.customizations.health.argoproj.io_Application" = local.application_health_lua
+      }
+    }
+
+    dex           = { enabled = false }
+    notifications = { enabled = false }
+
+    controller = {
+      resources = {
+        requests = { cpu = "100m", memory = "256Mi" }
+        limits   = { cpu = "1", memory = "1Gi" }
+      }
+      livenessProbe = { enabled = true }
+    }
+
+    server = {
+      resources = local.small
+    }
+
+    repoServer = {
+      resources = {
+        requests = { cpu = "50m", memory = "128Mi" }
+        limits   = { cpu = "1", memory = "512Mi" }
+      }
+      copyutil = { resources = local.tiny }
+    }
+
+    # ApplicationSets não são usados (ADR 0002): o controlador fica com 0 réplicas.
+    applicationSet = {
+      replicas  = 0
+      resources = local.small
+    }
+
+    redisSecretInit = { resources = local.tiny }
+
+    redis = {
+      image = {
+        repository = local.valkey.repo
+        tag        = "${local.valkey.tag}@${local.valkey.digest}"
+      }
+      exporter       = { enabled = false }
+      resources      = local.small
+      readinessProbe = { enabled = true }
+      livenessProbe  = { enabled = true }
+    }
+  }
+}
+
+resource "helm_release" "argocd" {
+  name       = "argocd"
+  namespace  = var.namespace
+  repository = var.chart.repo
+  chart      = var.chart.name
+  version    = var.chart.version
+
+  values = [yamlencode(local.values)]
+
+  wait    = true
+  timeout = 600
+
+  depends_on = [kubernetes_network_policy_v1.repo_server_egress]
+}
+
+# O repo-server busca o Git e os charts Helm (HTTPS) fora do cluster: destino na internet,
+# sem CIDR fixo. Exceção registrada no ADR 0002; vira CiliumNetworkPolicy toFQDNs na F9.
+#trivy:ignore:KUBE-0002
+resource "kubernetes_network_policy_v1" "repo_server_egress" {
+  metadata {
+    name      = "allow-repo-server-https-egress"
+    namespace = var.namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "app.kubernetes.io/name" = "argocd-repo-server" }
+    }
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        ip_block {
+          cidr = "0.0.0.0/0"
+        }
+      }
+      ports {
+        port     = "443"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
+# Chart local com a Application raiz: um release separado porque o CRD Application
+# só existe depois do release do Argo CD.
+resource "helm_release" "root_app" {
+  name      = "lakehouse-root"
+  namespace = var.namespace
+  chart     = "${path.module}/charts/root-app"
+
+  values = [yamlencode({
+    git     = { repoURL = var.git_repo_url, revision = var.git_revision }
+    profile = var.profile
+    env     = var.env
+    project = {
+      sourceRepos           = distinct(concat([var.git_repo_url], var.chart_repos))
+      destinationNamespaces = var.destination_namespaces
+    }
+  })]
+
+  depends_on = [helm_release.argocd]
+}

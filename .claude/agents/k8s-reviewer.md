@@ -1,6 +1,6 @@
 ---
 name: k8s-reviewer
-description: Revisa (somente leitura) manifests, charts, values e ApplicationSets alterados. Verifica PSS restricted, requests/limits, probes, NetworkPolicy, versões fixadas e aderência aos perfis. Use antes de abrir o PR de uma fase.
+description: Revisa (somente leitura) manifests, charts, values e o app-of-apps (gitops/apps) alterados. Verifica PSS restricted, requests/limits, probes, NetworkPolicy, versões fixadas e aderência aos perfis. Use antes de abrir o PR de uma fase.
 tools: Read, Grep, Glob
 ---
 

@@ -9,6 +9,9 @@ MAKEFLAGS += --no-print-directory
 PROFILE ?= min
 ENV ?= dev
 KUBE_CONTEXT ?= kind-lakehouse
+# Portas do host para o Envoy Gateway (https://<serviço>.lakehouse.localtest.me).
+HTTPS_PORT ?= 443
+HTTP_PORT ?= 80
 
 PROFILES := min full
 ENVS := dev prod
@@ -20,7 +23,7 @@ ifeq ($(filter $(ENV),$(ENVS)),)
   $(error ENV inválido: '$(ENV)'. Use ENV=dev ou ENV=prod)
 endif
 
-export PROFILE ENV KUBE_CONTEXT
+export PROFILE ENV KUBE_CONTEXT HTTPS_PORT HTTP_PORT
 
 # Alvo ainda não implementado: falha com mensagem clara e a fase que o entrega.
 define not_implemented
@@ -45,20 +48,21 @@ help: ## Lista os alvos disponíveis
 	  /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) }' $(MAKEFILE_LIST)
 
 .PHONY: tools
-tools: ## Instala as ferramentas fixadas (mise) e os hooks de pre-commit
+tools: ## Instala as ferramentas fixadas (mise), o helm-unittest e os hooks de pre-commit
 	@command -v mise >/dev/null || { echo "mise não encontrado: https://mise.jdx.dev/getting-started.html" >&2; exit 1; }
 	mise install
 	mise exec -- pre-commit install
+	scripts/tools/install-helm-unittest.sh
 
 .PHONY: up
-up: ## Cria o cluster Kind, aplica as stacks e espera o Argo CD (PROFILE=min|full)
+up: ## Cria o cluster Kind, aplica as stacks, espera o Argo CD e roda o smoke (PROFILE=min|full)
 	$(require_dev)
-	$(call not_implemented,F1)
+	scripts/cluster/up.sh
 
 .PHONY: down
 down: ## Destrói o cluster e os dados locais, sem volumes órfãos
 	$(require_dev)
-	$(call not_implemented,F1)
+	scripts/cluster/down.sh
 
 .PHONY: credentials
 credentials: ## Mostra as credenciais de demonstração geradas no bootstrap (OpenBao)
@@ -71,8 +75,9 @@ reset-data: ## Recria só os dados de demonstração
 ##@ Demonstração e gates
 
 .PHONY: smoke
-smoke: ## Smoke test do perfil ativo
-	$(call not_implemented,F3)
+smoke: ## Testes de integração contra o Kind (tests/smoke/<fase>/)
+	$(require_dev)
+	scripts/cluster/smoke.sh
 
 .PHONY: demo
 demo: ## Roteiro de demonstração do perfil ativo (cenários 1-7 ou 1-11)

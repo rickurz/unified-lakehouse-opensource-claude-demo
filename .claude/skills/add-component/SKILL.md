@@ -16,7 +16,8 @@ Adicione o componente **$ARGUMENTS** seguindo o checklist. Ao final, mostre o ch
 - [ ] `versions.lock.yaml`: chart (repo, nome, versão) e imagens (repo, tag e digest), com a última patch estável e nunca abaixo do piso do PRD.
 - [ ] Chart: oficial do upstream; próprio só se não houver, em `gitops/charts/$ARGUMENTS/` com `helm unittest`.
 - [ ] Values: `gitops/values/base/$ARGUMENTS.yaml` (comum), `dev/` (Kind: 1 réplica, recursos enxutos) e `prod/` (HA, S3/RDS/KMS, Pod Identity).
-- [ ] Application/ApplicationSet em `gitops/apps/` e entrada em `gitops/profiles/{min,full}.yaml`.
+- [ ] Entrada no `catalog` de `gitops/apps/values.yaml` (wave, namespace, source, lockComponent/lockValues), chave em `enabled` de `gitops/profiles/{min,full}.yaml` e caso novo em `gitops/apps/tests/apps_test.yaml`.
+- [ ] Namespace no `k8s-base` da stack `bootstrap` (o Argo CD não cria namespaces).
 - [ ] Segredos via `ExternalSecret` (OpenBao). Nenhum valor sensível em values.
 - [ ] Namespace com labels PSA `restricted` e `NetworkPolicy` default-deny + liberações mínimas (incluindo DNS e, se precisar, Polaris/Keycloak/S3).
 - [ ] Workloads com securityContext restricted, requests/limits, probes e tag fixa.

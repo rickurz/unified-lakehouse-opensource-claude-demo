@@ -1,0 +1,7 @@
+apiVersion: v2
+name: platform-ingress
+description: >-
+  Entrada HTTPS da plataforma: CA de Dev (cert-manager), certificado wildcard, Gateway do Envoy Gateway,
+  rotas dos serviços e as NetworkPolicies entre o proxy e os backends.
+type: application
+version: 0.1.0

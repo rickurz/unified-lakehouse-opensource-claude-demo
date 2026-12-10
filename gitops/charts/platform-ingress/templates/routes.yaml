@@ -1,0 +1,96 @@
+{{- range .Values.routes }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "platform-ingress.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ $.Values.gateway.name }}
+      namespace: {{ $.Release.Namespace }}
+      sectionName: https
+  hostnames:
+    - {{ printf "%s.%s" .host $.Values.baseDomain | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ .service }}
+          port: {{ .port }}
+---
+# Entrada no backend: só os pods do Envoy deste Gateway.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "allow-gateway-to-%s" .name }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "platform-ingress.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml .podSelector | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "platform-ingress.proxySelector" $ | nindent 14 }}
+      ports:
+        - port: {{ .targetPort }}
+          protocol: TCP
+{{- end }}
+---
+# Saída do Envoy: só para os backends declarados.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-proxy-to-backends
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platform-ingress.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "platform-ingress.proxySelector" . | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    {{- range .Values.routes }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .podSelector | nindent 14 }}
+      ports:
+        - port: {{ .targetPort }}
+          protocol: TCP
+    {{- end }}
+---
+# Entrada externa no Envoy (NodePort/LoadBalancer): só as portas dos listeners.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-external-to-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platform-ingress.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "platform-ingress.proxySelector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: {{ .Values.envoyProxy.containerPorts.http }}
+          protocol: TCP
+        - port: {{ .Values.envoyProxy.containerPorts.https }}
+          protocol: TCP

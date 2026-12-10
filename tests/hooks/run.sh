@@ -69,7 +69,48 @@ run_cases() {
   cmd block "argocd app sync platform --server argocd.example.com"
   cmd block "echo ok && kubectl delete ns x"
   cmd block "FOO=bar kubectl get pods"
+  cmd allow 'H="/opt/bin/helm.exe"; echo ok'
+  cmd allow "K=/usr/local/bin/kubectl"
+  # shellcheck disable=SC2016
+  cmd block 'K=/usr/local/bin/kubectl; $K get pods --context prod'
+  cmd block 'H=/opt/helm; /opt/helm upgrade x ./c'
+  # shellcheck disable=SC2016 # variáveis literais: o hook resolve a atribuição feita no mesmo comando
+  cmd allow 'H="/opt/bin/helm.exe"; "$H" template x ./chart'
+  # shellcheck disable=SC2016
+  cmd block 'H=/opt/bin/helm; ${H} upgrade x ./c'
+  # shellcheck disable=SC2016
+  cmd block '$UNKNOWN delete ns x'
   cmd block "/usr/local/bin/kubectl get pods"
+  # Bypasses apontados na revisão de segurança da F1.
+  # shellcheck disable=SC2016
+  cmd block 'K=kubectl; H=$K; $H delete ns x --context prod'
+  # shellcheck disable=SC2016
+  cmd block 'K=kube; ${K}ctl delete ns x'
+  # shellcheck disable=SC2016
+  cmd block 'kube$X delete ns x'
+  cmd block '\kubectl delete ns x'
+  cmd block "kubectl --context kind-lakehouse --context prod delete ns x"
+  cmd block "kubectl --context=kind-lakehouse get pods --context=prod"
+  cmd block "helm uninstall x --kube-context kind-lakehouse --kube-context prod"
+  cmd allow "kubectl --context kind-lakehouse get pods -n argocd"
+  # shellcheck disable=SC2016
+  cmd allow '"$S/helm.exe" template x ./chart'
+  # shellcheck disable=SC2016
+  cmd allow 'K="kubectl"; H=$K; $H get pods --context kind-lakehouse'
+  # shellcheck disable=SC2016
+  cmd block 'r${M} -rf /'
+  # shellcheck disable=SC2016
+  cmd block '`which kubectl` delete ns x'
+  # shellcheck disable=SC2016
+  cmd block 'a${W}s s3 ls'
+  # Texto de string multilinha (ex.: script node -e) não é tratado como comando dinâmico.
+  # shellcheck disable=SC2016
+  cmd allow 'node -e "s+=`
+## Seção
+`"'
+  # shellcheck disable=SC2016
+  cmd allow 'node -e "x
+foo$bar = 1"'
 
   # tofu
   cmd allow "tofu fmt -check -recursive"

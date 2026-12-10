@@ -1,0 +1,14 @@
+# Referência para Prod (não testada no projeto). Domínio, emissor e serviço do proxy
+# são decisões de quem fizer fork (ver docs/aws.md, F9).
+baseDomain: lakehouse.example.com
+tls:
+  # Prod usa um ClusterIssuer próprio (Let's Encrypt DNS-01 no Route 53 ou CA corporativa).
+  devCA: false
+  issuerName: letsencrypt-dns01
+envoyProxy:
+  replicas: 2
+  service:
+    # Atrás de um NLB (AWS Load Balancer Controller).
+    type: LoadBalancer
+    # Atrás de um NLB, "Local" preserva o IP de origem.
+    externalTrafficPolicy: Local

@@ -21,7 +21,7 @@ repos:
       - id: check-toml
       - id: check-yaml
         args: [--allow-multiple-documents]
-        exclude: ^gitops/charts/[^/]+/templates/
+        exclude: ^(gitops/(apps|charts/[^/]+)|infra/modules/[^/]+/charts/[^/]+)/templates/
 
   - repo: local
     hooks:
@@ -36,13 +36,14 @@ repos:
         entry: yamllint --format parsable
         language: system
         types_or: [yaml]
+        exclude: ^(gitops/(apps|charts/[^/]+)|infra/modules/[^/]+/charts/[^/]+)/templates/
 
       - id: prettier
         name: prettier (YAML/JSON)
         entry: prettier --check
         language: system
         types_or: [yaml, json]
-        exclude: ^gitops/charts/[^/]+/templates/
+        exclude: ^(gitops/(apps|charts/[^/]+)|infra/modules/[^/]+/charts/[^/]+)/templates/
 
       - id: tofu-fmt
         name: tofu fmt
@@ -67,7 +68,9 @@ repos:
         name: kubeconform (manifests)
         entry: scripts/lint/kubeconform.sh
         language: system
-        files: ^(gitops/apps|governance/kyverno)/.*\.ya?ml$
+        # Charts Helm (gitops/apps, gitops/charts, charts de módulos) são validados renderizados
+        # por scripts/lint/static.sh; aqui só manifests puros.
+        files: ^governance/kyverno/.*\.ya?ml$
         exclude: (^|/)kyverno-test\.ya?ml$
 
       - id: shellcheck

@@ -29,11 +29,19 @@ if git ls-files --error-unmatch 'governance/kyverno/*kyverno-test.yaml' >/dev/nu
   kyverno test governance/kyverno || status=1
 fi
 
-# Charts com testes helm-unittest.
-mapfile -t chart_tests < <(git ls-files 'gitops/charts/*/tests/*_test.yaml' | cut -d/ -f1-3 | sort -u)
+# Charts com testes helm-unittest (binário standalone `untt`, instalado por
+# scripts/tools/install-helm-unittest.sh em .tools/bin).
+export PATH="$PWD/.tools/bin:$PATH"
+mapfile -t chart_tests < <(git ls-files '*/tests/*_test.yaml' | sed -e 's#/tests/[^/]*$##' | sort -u)
 for c in "${chart_tests[@]}"; do
+  [ -f "$c/Chart.yaml" ] || continue
+  if ! command -v untt >/dev/null 2>&1; then
+    echo "helm-unittest ausente: rode scripts/tools/install-helm-unittest.sh (ou make tools)" >&2
+    status=1
+    break
+  fi
   step "helm unittest: $c"
-  helm unittest "$c" || status=1
+  untt "$c" || status=1
 done
 
 # Projetos Python com pyproject.toml (polaris-console, geradores, sincronização de tags).

@@ -2,7 +2,7 @@
 
 Prova de conceito executável de um **lakehouse 100% open source com segurança e governança de ponta a ponta**: do login do usuário até o objeto no storage, toda leitura é autenticada, autorizada, mascarada quando preciso e auditada. Sobe em Kind e traz uma referência para produção na AWS.
 
-> **Estado:** em construção. A fase F0 (repositório e tooling) está pronta; o cluster chega na F1. Acompanhe em [`docs/STATUS.md`](docs/STATUS.md).
+> **Estado:** em construção. A fase F1 (cluster Kind, Cilium, cert-manager, Envoy Gateway e Argo CD) está implementada; identidade e dados chegam na F2. Acompanhe em [`docs/STATUS.md`](docs/STATUS.md).
 
 ## O que a demonstração prova
 
@@ -47,7 +47,7 @@ Detalhes, requisitos e plano de implementação: [`docs/PRD.md`](docs/PRD.md). D
 ```bash
 make tools                 # instala as ferramentas fixadas e os hooks de pre-commit
 make lint test             # lint estático e testes de unidade
-make up PROFILE=min        # (a partir da F1) cria o Kind e sobe a plataforma
+make up PROFILE=min        # cria o Kind e sobe a plataforma (Argo CD em https://argocd.lakehouse.localtest.me)
 make demo                  # (a partir da F5) roda os cenários do perfil
 make credentials           # (a partir da F2) mostra as credenciais de demonstração geradas
 make down                  # destrói tudo
