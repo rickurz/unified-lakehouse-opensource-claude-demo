@@ -111,6 +111,7 @@ run_cases() {
   cmd block "rm -r -f /etc"
   cmd block "rm --recursive --force /var"
   cmd block "rm -rf ."
+  # shellcheck disable=SC2016 # o $HOME é literal: o hook precisa ver a variável sem expandir
   cmd block 'rm -rf "$HOME"'
   cmd allow "cd gitops && rm -rf charts/demo/charts"
   cmd block "cd .. && rm -rf unified"
@@ -128,7 +129,7 @@ run_cases() {
 }
 
 echo "hooks: parser de fallback (sed)"
-HOOK_JSON_PARSER=sed run_cases
+HOOK_JSON_PARSER="sed" run_cases
 if command -v jq >/dev/null 2>&1; then
   echo "hooks: parser jq"
   HOOK_JSON_PARSER=auto run_cases

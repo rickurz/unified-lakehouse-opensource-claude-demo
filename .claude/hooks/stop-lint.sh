@@ -22,7 +22,7 @@ if output="$(make lint-fast 2>&1)"; then
   exit 0
 fi
 
-if printf '%s' "$HOOK_INPUT" | tr '\n' ' ' | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true'; then
+if grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' <<<"${HOOK_INPUT//$'\n'/ }"; then
   printf 'stop-lint: make lint-fast ainda falha:\n%s\n' "$(printf '%s' "$output" | tail -n 40)" >&2
   exit 0
 fi

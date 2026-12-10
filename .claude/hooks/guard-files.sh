@@ -15,7 +15,7 @@ path="$(to_posix_path "$file")"
 base="${path##*/}"
 
 case "$base" in
-  *.tfstate | *.tfstate.* | *.tfstate.backup)
+  *.tfstate | *.tfstate.*)
     hook_block "state do OpenTofu nunca é editado à mão: $file" ;;
   .env.example) ;;
   .env | .env.*)

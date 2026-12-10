@@ -39,7 +39,7 @@ resolve_path() {
   local t
   t="$(to_posix_path "$1")"
   case "$t" in
-    "~" | "~/"*) t="${HOME}${t#\~}" ;;
+    \~ | \~/*) t="${HOME}${t#\~}" ;;
   esac
   case "$t" in
     /*) norm_path "$t" ;;
@@ -144,7 +144,9 @@ while IFS= read -r seg; do
   # Remove prefixos que não mudam o comando efetivo.
   while :; do
     case "$seg" in
-      [A-Za-z_]*=*\ *) [[ "${seg%% *}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && seg="${seg#* }" || break ;;
+      [A-Za-z_]*=*\ *)
+        if [[ "${seg%% *}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then seg="${seg#* }"; else break; fi
+        ;;
       "sudo "* | "command "* | "exec "* | "time "* | "nohup "* | "env "*) seg="${seg#* }" ;;
       "mise exec -- "* | "mise x -- "*) seg="${seg#* -- }" ;;
       *) break ;;
