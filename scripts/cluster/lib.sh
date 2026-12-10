@@ -55,6 +55,10 @@ tofu_stack() {
   local rc=0
   (cd "$ROOT/infra/envs/dev/$stack" && tofu init -input=false -no-color >>"$log" 2>&1 && tofu "$@" -input=false -no-color >>"$log" 2>&1) || rc=$?
   grep -E '^(module\.[^ ]+: (Creating|Creation complete|Destroying|Destruction complete|Modifying|Modifications complete)|Apply complete!|Destroy complete!|Plan: |Error: |│ )' "$log" | grep -vE 'BEGIN|PRIVATE|-data:' || true
-  [ "$rc" -eq 0 ] || echo "tofu $1 na stack $stack falhou (código $rc). Log completo: $log" >&2
+  if [ "$rc" -ne 0 ]; then
+    # Diagnóstico (com -no-color o tofu não usa o prefixo │), sem material de chave.
+    sed -n '/^Error: /,$p' "$log" | grep -vE 'BEGIN|PRIVATE|-data:|^ +[A-Za-z0-9+/=]{40,}$' | head -n 80 >&2 || true
+    echo "tofu $1 na stack $stack falhou (código $rc). Log completo: $log" >&2
+  fi
   return "$rc"
 }

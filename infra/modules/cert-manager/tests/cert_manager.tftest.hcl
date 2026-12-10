@@ -2,8 +2,7 @@ mock_provider "helm" {}
 mock_provider "kubernetes" {}
 
 variables {
-  apiserver_cidrs = ["172.18.0.0/16"]
-  chart           = { repo = "https://charts.jetstack.io", name = "cert-manager", version = "v1.21.3" }
+  chart = { repo = "https://charts.jetstack.io", name = "cert-manager", version = "v1.21.3" }
   images = [
     { repo = "quay.io/jetstack/cert-manager-controller", tag = "v1.21.3", digest = "sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc" },
     { repo = "quay.io/jetstack/cert-manager-webhook", tag = "v1.21.3", digest = "sha256:055ac8e9de6a0ba6763794838fe38944acc650f68ebe1b01dd8be079e580f458" },

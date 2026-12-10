@@ -55,7 +55,12 @@ resource "helm_release" "cert_manager" {
   depends_on = [kubernetes_network_policy_v1.webhook_from_apiserver]
 }
 
-# O kube-apiserver (rede do nó) chama o webhook de admissão na porta 10250.
+# O kube-apiserver (rede do nó) chama o webhook de admissão na porta 10250. Pelo túnel do
+# Cilium, a origem é o IP interno (cilium_host) do nó, que não está na sub-rede dos nós:
+# um CIDR específico não casa. Com policyCIDRMatchMode=nodes, 0.0.0.0/0 casa pela
+# identidade do nó; a porta restringe a liberação. O estrito (CiliumNetworkPolicy com
+# fromEntities kube-apiserver) fica para a F9 (ADR 0002).
+#trivy:ignore:KUBE-0001
 resource "kubernetes_network_policy_v1" "webhook_from_apiserver" {
   metadata {
     name      = "allow-webhook-from-apiserver"
@@ -69,12 +74,9 @@ resource "kubernetes_network_policy_v1" "webhook_from_apiserver" {
     policy_types = ["Ingress"]
 
     ingress {
-      dynamic "from" {
-        for_each = var.apiserver_cidrs
-        content {
-          ip_block {
-            cidr = from.value
-          }
+      from {
+        ip_block {
+          cidr = "0.0.0.0/0"
         }
       }
       ports {
@@ -84,10 +86,4 @@ resource "kubernetes_network_policy_v1" "webhook_from_apiserver" {
     }
   }
 
-  lifecycle {
-    precondition {
-      condition     = length(var.apiserver_cidrs) > 0
-      error_message = "O webhook precisa de apiserver_cidrs (sub-rede dos nós) para aceitar o kube-apiserver."
-    }
-  }
 }

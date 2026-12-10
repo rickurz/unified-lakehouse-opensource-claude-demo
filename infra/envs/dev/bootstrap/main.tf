@@ -86,9 +86,8 @@ module "k8s_base" {
 module "cert_manager" {
   source = "../../../modules/cert-manager"
 
-  chart           = local.lock["cert-manager"].chart
-  images          = local.lock["cert-manager"].images
-  apiserver_cidrs = [var.node_cidr]
+  chart  = local.lock["cert-manager"].chart
+  images = local.lock["cert-manager"].images
 
   depends_on = [module.k8s_base]
 }
