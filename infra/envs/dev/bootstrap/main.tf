@@ -77,7 +77,8 @@ module "k8s_base" {
     "argocd"               = { allow_apiserver_egress = true }
     "envoy-gateway-system" = { allow_apiserver_egress = true }
   }
-  registry_host = var.registry_host
+  registry_host   = var.registry_host
+  apiserver_cidrs = [var.node_cidr]
 
   depends_on = [module.cilium]
 }
@@ -85,8 +86,9 @@ module "k8s_base" {
 module "cert_manager" {
   source = "../../../modules/cert-manager"
 
-  chart  = local.lock["cert-manager"].chart
-  images = local.lock["cert-manager"].images
+  chart           = local.lock["cert-manager"].chart
+  images          = local.lock["cert-manager"].images
+  apiserver_cidrs = [var.node_cidr]
 
   depends_on = [module.k8s_base]
 }

@@ -1,6 +1,15 @@
 # Testes de unidade sem Docker: providers simulados, só plan.
 mock_provider "kind" {}
-mock_provider "docker" {}
+mock_provider "docker" {
+  mock_data "docker_network" {
+    defaults = {
+      ipam_config = [
+        { subnet = "172.18.0.0/16", gateway = "172.18.0.1", ip_range = "", aux_address = {} },
+        { subnet = "fc00:f853:ccd:e793::/64", gateway = "", ip_range = "", aux_address = {} },
+      ]
+    }
+  }
+}
 mock_provider "local" {}
 
 variables {
@@ -101,4 +110,13 @@ run "rejeita_quantidade_de_workers_invalida" {
   }
 
   expect_failures = [var.workers]
+}
+
+run "node_cidr_ipv4_da_rede_kind" {
+  command = apply
+
+  assert {
+    condition     = output.node_cidr == "172.18.0.0/16"
+    error_message = "node_cidr é a sub-rede IPv4 da rede Docker do Kind (ignora a IPv6)."
+  }
 }

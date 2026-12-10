@@ -99,7 +99,7 @@ resource "kubernetes_network_policy_v1" "allow_same_namespace" {
 }
 
 # O kube-apiserver roda na rede do nó. Com o Cilium em policyCIDRMatchMode=nodes,
-# um ipBlock seleciona os nós; a porta 6443 restringe a liberação ao apiserver.
+# um ipBlock seleciona os nós: a liberação vale só para a sub-rede dos nós e a porta 6443.
 resource "kubernetes_network_policy_v1" "allow_apiserver" {
   for_each = local.apiserver_namespaces
 
@@ -113,15 +113,25 @@ resource "kubernetes_network_policy_v1" "allow_apiserver" {
     policy_types = ["Egress"]
 
     egress {
-      to {
-        ip_block {
-          cidr = "0.0.0.0/0"
+      dynamic "to" {
+        for_each = var.apiserver_cidrs
+        content {
+          ip_block {
+            cidr = to.value
+          }
         }
       }
       ports {
         port     = "6443"
         protocol = "TCP"
       }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(var.apiserver_cidrs) > 0
+      error_message = "allow_apiserver_egress exige apiserver_cidrs (sub-rede dos nós)."
     }
   }
 }

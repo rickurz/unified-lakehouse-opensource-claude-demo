@@ -22,3 +22,8 @@ output "registry_host" {
   description = "Registro local acessível do host."
   value       = module.kind_cluster.registry_host
 }
+
+output "node_cidr" {
+  description = "Sub-rede IPv4 dos nós; a stack bootstrap a usa nas NetworkPolicies do apiserver."
+  value       = module.kind_cluster.node_cidr
+}

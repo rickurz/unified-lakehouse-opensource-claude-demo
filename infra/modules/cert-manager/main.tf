@@ -69,15 +69,25 @@ resource "kubernetes_network_policy_v1" "webhook_from_apiserver" {
     policy_types = ["Ingress"]
 
     ingress {
-      from {
-        ip_block {
-          cidr = "0.0.0.0/0"
+      dynamic "from" {
+        for_each = var.apiserver_cidrs
+        content {
+          ip_block {
+            cidr = from.value
+          }
         }
       }
       ports {
         port     = "10250"
         protocol = "TCP"
       }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(var.apiserver_cidrs) > 0
+      error_message = "O webhook precisa de apiserver_cidrs (sub-rede dos nós) para aceitar o kube-apiserver."
     }
   }
 }

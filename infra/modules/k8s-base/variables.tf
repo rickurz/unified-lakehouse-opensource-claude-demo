@@ -31,3 +31,14 @@ variable "registry_host" {
   description = "Endereço do registro local no host (ex.: localhost:5001), publicado no ConfigMap local-registry-hosting (KEP-1755)."
   default     = null
 }
+
+variable "apiserver_cidrs" {
+  description = "Sub-redes dos nós (onde roda o kube-apiserver) liberadas na porta 6443 para os namespaces com allow_apiserver_egress."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.apiserver_cidrs : can(cidrnetmask(c)) && c != "0.0.0.0/0"])
+    error_message = "apiserver_cidrs aceita só CIDRs IPv4 específicos (nunca 0.0.0.0/0)."
+  }
+}

@@ -6,7 +6,8 @@ variables {
     cert-manager = { allow_apiserver_egress = true }
     demo         = {}
   }
-  registry_host = "localhost:5001"
+  registry_host   = "localhost:5001"
+  apiserver_cidrs = ["172.18.0.0/16"]
 }
 
 run "namespaces_restricted_por_padrao" {
@@ -80,4 +81,25 @@ run "rejeita_namespace_do_sistema" {
   }
 
   expect_failures = [var.namespaces]
+}
+
+run "apiserver_so_na_subrede_dos_nos" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for np in kubernetes_network_policy_v1.allow_apiserver : one(np.spec[0].egress[0].to).ip_block[0].cidr == "172.18.0.0/16"
+    ])
+    error_message = "A saída para o apiserver se limita à sub-rede dos nós."
+  }
+}
+
+run "rejeita_cidr_aberto" {
+  command = plan
+
+  variables {
+    apiserver_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.apiserver_cidrs]
 }

@@ -112,3 +112,11 @@ resource "docker_container" "registry" {
 
   depends_on = [kind_cluster.this]
 }
+
+# Sub-rede da rede Docker "kind" (nós e registro): base das NetworkPolicies que liberam
+# o kube-apiserver sem abrir 0.0.0.0/0.
+data "docker_network" "kind" {
+  name = "kind"
+
+  depends_on = [kind_cluster.this]
+}

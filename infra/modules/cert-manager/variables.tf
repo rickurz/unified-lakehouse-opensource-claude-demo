@@ -34,3 +34,14 @@ variable "namespace" {
   description = "Namespace já criado pelo k8s-base (PSS restricted, default-deny e saída para o apiserver)."
   default     = "cert-manager"
 }
+
+variable "apiserver_cidrs" {
+  description = "Sub-redes dos nós (onde roda o kube-apiserver) que podem chamar o webhook na porta 10250."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.apiserver_cidrs : can(cidrnetmask(c)) && c != "0.0.0.0/0"])
+    error_message = "apiserver_cidrs aceita só CIDRs IPv4 específicos (nunca 0.0.0.0/0)."
+  }
+}

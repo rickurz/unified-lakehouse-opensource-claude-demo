@@ -62,3 +62,13 @@ variable "base_domain" {
   description = "Domínio base dos serviços (resolve para 127.0.0.1)."
   default     = "lakehouse.localtest.me"
 }
+
+variable "node_cidr" {
+  description = "Sub-rede IPv4 dos nós do Kind (output node_cidr da stack cluster)."
+  type        = string
+
+  validation {
+    condition     = can(cidrnetmask(var.node_cidr)) && var.node_cidr != "0.0.0.0/0"
+    error_message = "node_cidr precisa ser um CIDR IPv4 específico (nunca 0.0.0.0/0)."
+  }
+}

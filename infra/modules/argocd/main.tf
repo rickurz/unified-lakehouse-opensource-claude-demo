@@ -109,7 +109,9 @@ resource "helm_release" "argocd" {
   depends_on = [kubernetes_network_policy_v1.repo_server_egress]
 }
 
-# O repo-server busca o Git e os charts Helm (HTTPS) fora do cluster.
+# O repo-server busca o Git e os charts Helm (HTTPS) fora do cluster: destino na internet,
+# sem CIDR fixo. Exceção registrada no ADR 0002; vira CiliumNetworkPolicy toFQDNs na F9.
+#trivy:ignore:KUBE-0002
 resource "kubernetes_network_policy_v1" "repo_server_egress" {
   metadata {
     name      = "allow-repo-server-https-egress"

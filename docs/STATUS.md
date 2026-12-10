@@ -58,8 +58,8 @@ Branch: `fase/F1-cluster-base`. Decisões em [ADR 0002](adr/0002-base-cluster-gi
 ### Aceite
 | Critério | Estado | Evidência |
 | --- | --- | --- |
-| `tofu test` dos módulos passa | verde (local) | 29 testes em 5 módulos (`kind-cluster` 7, `k8s-base` 6, `cilium` 4, `cert-manager` 4, `argocd` 8), OpenTofu 1.13.11, 2026-12-10 |
-| Charts próprios testados | verde (local) | `helm unittest`: 18 testes (`apps` e `platform-ingress`); `kubeconform` dev/prod e perfis min/full, 2026-12-10 |
+| `tofu test` dos módulos passa | verde (local) | 32 testes em 5 módulos (`kind-cluster` 8, `k8s-base` 8, `cilium` 4, `cert-manager` 4, `argocd` 8), OpenTofu 1.13.11, 2026-12-10 |
+| Charts próprios testados | verde (local) | `helm unittest`: 19 testes (`apps` e `platform-ingress`); `kubeconform` dev/prod e perfis min/full, 2026-12-10 |
 | `make up PROFILE=min` cria o cluster | pendente | Roda no `gate-min` (o Argo CD lê o commit publicado: exige push) |
 | Argo CD em HTTPS e apps `Synced/Healthy` | pendente | `tests/smoke/f1/02-argocd-https.sh` e `03-argocd-apps.sh` no `gate-min` |
 | PSS e default-deny (SEG-13, SEG-14) | pendente | `tests/smoke/f1/04-pod-security.sh` e `05-network-policy.sh` no `gate-min` |
@@ -70,4 +70,4 @@ Requests somados ≈ 2 GB (revisão k8s). Medição real (`docker stats`, imagen
 
 ### Pendências
 - Primeira execução do `gate-min` com cluster real (push da branch + PR).
-- ServiceMonitors (F5), login admin do Argo CD desligado após OIDC (F2), restrição de egress do apiserver e do repo-server (F9). Ver ADR 0002.
+- ServiceMonitors (F5), login admin do Argo CD desligado após OIDC (F2), restrição de egress do repo-server por FQDN (F9). Ver ADR 0002.

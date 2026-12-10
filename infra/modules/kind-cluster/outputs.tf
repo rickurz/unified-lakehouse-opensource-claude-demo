@@ -27,3 +27,8 @@ output "node_count" {
   description = "Total de nós do cluster (control-plane + workers)."
   value       = 1 + var.workers
 }
+
+output "node_cidr" {
+  description = "Sub-rede IPv4 da rede Docker do Kind (nós do cluster)."
+  value       = one([for c in data.docker_network.kind.ipam_config : c.subnet if !strcontains(c.subnet, ":")])
+}

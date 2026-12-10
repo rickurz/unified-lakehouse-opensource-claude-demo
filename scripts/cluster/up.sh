@@ -47,8 +47,14 @@ tofu_stack cluster apply -auto-approve \
   -var "http_host_port=$HTTP_PORT" \
   -var "https_host_port=$HTTPS_PORT"
 
+# Sub-rede dos nós: base das NetworkPolicies do apiserver (sem 0.0.0.0/0).
+NODE_CIDR="$(cd "$ROOT/infra/envs/dev/cluster" && tofu output -raw -no-color node_cidr)"
+[ -n "$NODE_CIDR" ] || die "não consegui ler a sub-rede dos nós (output node_cidr da stack cluster)."
+log "sub-rede dos nós: $NODE_CIDR"
+
 log "stack bootstrap: Cilium, namespaces base, cert-manager, Argo CD e app raiz"
 tofu_stack bootstrap apply -auto-approve \
+  -var "node_cidr=$NODE_CIDR" \
   -var "kubeconfig_path=$KUBECONFIG_FILE" \
   -var "kube_context=$KUBE_CONTEXT" \
   -var "profile=$PROFILE" \

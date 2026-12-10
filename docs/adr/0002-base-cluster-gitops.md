@@ -34,8 +34,8 @@ A F1 cria o cluster Kind, a base (Cilium, cert-manager, Envoy Gateway, Argo CD) 
 
 - O desenvolvimento local de mudanças em `gitops/` passa por push; o `make up` avisa quando há mudanças locais não publicadas nessas pastas.
 - O provider `tehcyx/kind` não publica chave GPG no registro do OpenTofu (a assinatura não é validada no `tofu init`); os hashes ficam travados no `.terraform.lock.hcl`. Revisar a cada atualização do provider.
-- A liberação do apiserver por `ipBlock 0.0.0.0/0` na porta 6443 é ampla em destino, mas restrita à porta; em Prod (EKS), restringir ao CIDR do endpoint privado.
-- A NetworkPolicy de entrada do webhook do cert-manager (porta 10250) também usa `ipBlock`; mesma observação.
+- A liberação do apiserver (saída na 6443) e a entrada do webhook do cert-manager (10250) usam `ipBlock` com a sub-rede IPv4 da rede Docker `kind`, lida pela stack `cluster` (output `node_cidr`). Em Prod (EKS), o equivalente é o CIDR do endpoint privado.
+- A saída do repo-server (443) é a única liberação para `0.0.0.0/0` (GitHub e repositórios de chart), com `trivy:ignore` justificado.
 
 ## Revisões da F1 (k8s-reviewer e security-reviewer)
 
@@ -53,5 +53,5 @@ Exceções aceitas:
 
 Pendências:
 - ServiceMonitors do Argo CD, cert-manager e Envoy Gateway chegam com o Prometheus (F5).
-- Restringir a liberação do apiserver (6443) ao CIDR da rede `kind` e o egress do repo-server aos FQDNs (CiliumNetworkPolicy `toFQDNs`) no hardening (F9).
+- Restringir o egress do repo-server aos FQDNs (CiliumNetworkPolicy `toFQDNs`) no hardening (F9).
 - Fixar o chart OCI do Envoy Gateway por digest e desligar o login admin do Argo CD depois do OIDC (F2).
