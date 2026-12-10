@@ -28,6 +28,9 @@ envoyProxy:
     # Dev (Kind): NodePort fixo, mapeado para 127.0.0.1:80/443 do host pelo módulo kind-cluster.
     type: NodePort
     nodePorts: { http: 30080, https: 30443 }
+    # O Kind só expõe a porta do host no control-plane; com "Local" (padrão do Envoy Gateway)
+    # o NodePort descarta o tráfego quando o proxy roda em outro nó.
+    externalTrafficPolicy: Cluster
   # Portas em que o Envoy escuta dentro do pod (o Envoy Gateway soma 10000 às portas < 1024).
   containerPorts: { http: 10080, https: 10443 }
 

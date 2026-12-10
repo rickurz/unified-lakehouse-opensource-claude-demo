@@ -10,3 +10,5 @@ envoyProxy:
   service:
     # Atrás de um NLB (AWS Load Balancer Controller).
     type: LoadBalancer
+    # Atrás de um NLB, "Local" preserva o IP de origem.
+    externalTrafficPolicy: Local

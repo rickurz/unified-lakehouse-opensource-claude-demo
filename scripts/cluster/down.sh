@@ -25,7 +25,7 @@ if docker inspect kind-registry >/dev/null 2>&1; then
   docker rm -f -v kind-registry >/dev/null
 fi
 
-rm -rf "$WORK_DIR" "$STATE_DIR"/*.tfstate "$STATE_DIR"/*.tfstate.backup
+rm -rf "$WORK_DIR" "$STATE_DIR/logs" "$STATE_DIR"/*.tfstate "$STATE_DIR"/*.tfstate.backup
 
 leftovers="$(docker ps -a --filter "label=io.x-k8s.kind.cluster=$CLUSTER_NAME" -q)"
 [ -z "$leftovers" ] || die "sobraram containers do Kind: $leftovers"

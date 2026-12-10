@@ -113,3 +113,11 @@ tests:
           value: shutdown-manager
       - isNotNull:
           path: spec.provider.kubernetes.envoyDeployment.patch.value.spec.template.spec.containers[0].resources.limits.cpu
+
+  - it: NodePort do Dev balanceia para o proxy em qualquer nó (o Kind só expõe o control-plane)
+    template: templates/gateway.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.provider.kubernetes.envoyService.externalTrafficPolicy
+          value: Cluster

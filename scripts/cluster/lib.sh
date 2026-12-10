@@ -41,8 +41,20 @@ ensure_state_passphrase() {
   export TF_VAR_state_passphrase
 }
 
+# Roda tofu numa stack de Dev. A saída completa vai para .state/logs/ (fora do Git): o plano
+# mostra atributos não marcados como sensíveis pelos providers (ex.: kubeconfig com a chave
+# do cliente, no provider kind) e não pode aparecer no terminal nem em log público de CI.
+# No terminal ficam só o progresso por recurso, erros e o resumo.
 tofu_stack() {
   local stack="$1"
   shift
-  (cd "$ROOT/infra/envs/dev/$stack" && tofu init -input=false -no-color >/dev/null && tofu "$@" -input=false -no-color)
+  local logs="$STATE_DIR/logs"
+  mkdir -p "$logs"
+  local log="$logs/$stack-$1.log"
+  (umask 077 && : >"$log")
+  local rc=0
+  (cd "$ROOT/infra/envs/dev/$stack" && tofu init -input=false -no-color >>"$log" 2>&1 && tofu "$@" -input=false -no-color >>"$log" 2>&1) || rc=$?
+  grep -E '^(module\.[^ ]+: (Creating|Creation complete|Destroying|Destruction complete|Modifying|Modifications complete)|Apply complete!|Destroy complete!|Plan: |Error: |│ )' "$log" | grep -vE 'BEGIN|PRIVATE|-data:' || true
+  [ "$rc" -eq 0 ] || echo "tofu $1 na stack $stack falhou (código $rc). Log completo: $log" >&2
+  return "$rc"
 }

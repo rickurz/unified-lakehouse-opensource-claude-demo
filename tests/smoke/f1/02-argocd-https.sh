@@ -7,8 +7,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 url="$(url_for argocd)"
 
 # Positivo: HTTPS válido com a CA de Dev (sem -k).
+diagnose() {
+  echo "--- diagnóstico do Gateway" >&2
+  k -n envoy-gateway-system get svc,pods -o wide >&2 || true
+  k -n envoy-gateway-system get gateway lakehouse -o jsonpath='{range .status.listeners[*]}{.name}: {.conditions[*].reason}{"\n"}{end}' >&2 || true
+  k -n argocd get httproute -o jsonpath='{range .items[*]}{.metadata.name}: {.status.parents[*].conditions[*].reason}{"\n"}{end}' >&2 || true
+}
 code="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_FILE" --max-time 15 --retry 5 --retry-delay 3 --retry-all-errors "$url/healthz")" ||
-  fail "HTTPS em $url falhou"
+  { diagnose; fail "HTTPS em $url falhou"; }
 [ "$code" = "200" ] || fail "esperava 200 em $url/healthz, recebi $code"
 
 # Negativo: sem a CA, o certificado não é confiável (não é um certificado público por engano).
