@@ -16,13 +16,15 @@ url_for() {
 # Imagem fixada no versions.lock.yaml (repo:tag@digest) de um componente.
 lock_image() {
   local repo="$1"
-  local line
-  line="$(grep -E "repo: ${repo//./\\.}," "$ROOT/versions.lock.yaml" | head -n 1)"
-  [ -n "$line" ] || fail "imagem $repo não está no versions.lock.yaml"
-  local tag digest
-  tag="$(printf '%s' "$line" | sed -E 's/.*tag: "?([^",]+)"?,.*/\1/')"
-  digest="$(printf '%s' "$line" | sed -E 's/.*digest: "?(sha256:[a-f0-9]+)"?.*/\1/')"
-  printf '%s:%s@%s' "$repo" "$tag" "$digest"
+  local found
+  # Entradas em bloco: "- repo: X" seguida de "tag:" e "digest:".
+  found="$(awk -v r="$repo" '
+    $1 == "-" && $2 == "repo:" { hit = ($3 == r); next }
+    hit && $1 == "tag:" { gsub(/"/, "", $2); tag = $2 }
+    hit && $1 == "digest:" { gsub(/"/, "", $2); print tag "@" $2; exit }
+  ' "$ROOT/versions.lock.yaml")"
+  [ -n "$found" ] || fail "imagem $repo não está no versions.lock.yaml"
+  printf '%s:%s' "$repo" "$found"
 }
 
 # Pod de teste compatível com PSS restricted, com wget/nslookup (busybox da imagem alpine do registry).

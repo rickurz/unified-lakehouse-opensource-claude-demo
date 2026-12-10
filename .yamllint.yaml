@@ -2,6 +2,8 @@ extends: default
 
 ignore: |
   gitops/charts/*/templates/
+  gitops/apps/templates/
+  infra/modules/*/charts/*/templates/
   .venv/
   node_modules/
 
