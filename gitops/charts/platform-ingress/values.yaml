@@ -1,0 +1,44 @@
+# Domínio base: *.lakehouse.localtest.me resolve para 127.0.0.1 em Dev.
+baseDomain: lakehouse.localtest.me
+
+# Emissor do certificado wildcard.
+#   devCA: true  -> CA self-signed criada aqui (Dev). O ca.crt fica no Secret lakehouse-dev-ca (ns cert-manager).
+#   devCA: false -> usar um ClusterIssuer existente em `issuerName` (Prod: Let's Encrypt DNS-01 ou CA corporativa).
+tls:
+  devCA: true
+  issuerName: lakehouse-dev-ca
+  certManagerNamespace: cert-manager
+  secretName: lakehouse-wildcard-tls
+
+gateway:
+  name: lakehouse
+  className: envoy
+
+envoyProxy:
+  # Preenchido pelo app-of-apps a partir do versions.lock.yaml.
+  image: ""
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: "1", memory: 256Mi }
+  shutdownManagerResources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+  service:
+    # Dev (Kind): NodePort fixo, mapeado para 127.0.0.1:80/443 do host pelo módulo kind-cluster.
+    type: NodePort
+    nodePorts: { http: 30080, https: 30443 }
+  # Portas em que o Envoy escuta dentro do pod (o Envoy Gateway soma 10000 às portas < 1024).
+  containerPorts: { http: 10080, https: 10443 }
+
+# Serviços publicados no Gateway. Cada rota gera o HTTPRoute e as NetworkPolicies
+# de saída (proxy -> backend) e de entrada (no namespace do backend).
+routes:
+  - name: argocd
+    host: argocd
+    namespace: argocd
+    service: argocd-server
+    port: 80
+    targetPort: 8080
+    podSelector:
+      app.kubernetes.io/name: argocd-server

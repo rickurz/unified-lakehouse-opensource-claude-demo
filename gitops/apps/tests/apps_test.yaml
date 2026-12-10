@@ -1,0 +1,99 @@
+suite: app-of-apps por perfil
+release:
+  name: apps
+  namespace: argocd
+values:
+  - ../../../versions.lock.yaml
+set:
+  git.repoURL: https://github.com/example/lakehouse.git
+  git.revision: 0123456789abcdef0123456789abcdef01234567
+templates:
+  - templates/applications.yaml
+tests:
+  - it: perfil min liga envoy-gateway e platform-ingress
+    values:
+      - ../../profiles/min.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: envoy-gateway
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: platform-ingress
+        documentIndex: 1
+
+  - it: perfil full também gera as apps da F1
+    values:
+      - ../../profiles/full.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: componente desligado no perfil não gera Application
+    values:
+      - ../../profiles/min.yaml
+    set:
+      enabled.platform-ingress: false
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: chart remoto usa versão e digest do versions.lock.yaml
+    values:
+      - ../../profiles/min.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.sources[0].targetRevision
+          value: v1.10.1
+      - matchRegex:
+          path: spec.sources[0].helm.valuesObject.deployment.envoyGateway.image.tag
+          pattern: "^v1\\.10\\.1@sha256:[a-f0-9]{64}$"
+      - equal:
+          path: spec.sources[1].targetRevision
+          value: 0123456789abcdef0123456789abcdef01234567
+
+  - it: CRDs grandes com ServerSideApply e ordem por sync wave
+    values:
+      - ../../profiles/min.yaml
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.syncPolicy.syncOptions
+          content: ServerSideApply=true
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "0"
+
+  - it: chart local recebe a imagem do proxy fixada
+    values:
+      - ../../profiles/min.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.source.path
+          value: gitops/charts/platform-ingress
+      - matchRegex:
+          path: spec.source.helm.valuesObject.envoyProxy.image
+          pattern: "@sha256:[a-f0-9]{64}$"
+
+  - it: falha se o componente não está fixado
+    values:
+      - ../../profiles/min.yaml
+    set:
+      components.envoy-gateway.pinned: false
+    asserts:
+      - failedTemplate:
+          errorPattern: não está fixado
+
+  - it: falha sem revisão Git
+    values:
+      - ../../profiles/min.yaml
+    set:
+      git.revision: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: git.revision é obrigatório

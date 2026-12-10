@@ -20,7 +20,8 @@
 - Módulos `aws-*`: testados só com `tofu test` + `mock_provider "aws"`. Sem credenciais, sem `plan` real, sem `apply`.
 
 ## Limites de responsabilidade
-- OpenTofu não gerencia releases Helm da camada 2 (plataforma): isso é do Argo CD. Na stack `bootstrap` só entram Cilium, cert-manager, OpenBao, External Secrets, Argo CD e o app-of-apps.
+- OpenTofu não gerencia releases Helm da camada 2 (plataforma): isso é do Argo CD. Na stack `bootstrap` só entram Cilium, namespaces base (`k8s-base`), cert-manager, OpenBao, External Secrets, Argo CD e a Application raiz. O Envoy Gateway é camada 2 (ADR 0002).
+- Versões vêm do `versions.lock.yaml` via `yamldecode(file(...))`; nunca repita versão ou digest em `.tf`.
 - Configuração lógica do Keycloak (provider `keycloak/keycloak`) e do OpenBao (provider `vault`) fica na stack `config`.
 
 ## Execução

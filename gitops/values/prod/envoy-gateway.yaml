@@ -1,0 +1,5 @@
+# Referência para Prod (não testada no projeto): HA do controlador.
+deployment:
+  replicas: 2
+podDisruptionBudget:
+  minAvailable: 1

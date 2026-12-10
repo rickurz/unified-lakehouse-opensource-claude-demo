@@ -1,0 +1,86 @@
+{{- if not .Values.git.repoURL }}{{ fail "git.repoURL é obrigatório (vem da Application raiz)" }}{{ end }}
+{{- if not .Values.git.revision }}{{ fail "git.revision é obrigatório (vem da Application raiz)" }}{{ end }}
+{{- range $name, $app := .Values.catalog }}
+{{- if index $.Values.enabled $name }}
+{{- $lockValues := dict }}
+{{- if $app.lockComponent }}
+{{-   $component := index $.Values.components $app.lockComponent }}
+{{-   if not $component }}{{ fail (printf "%s: componente %s ausente do versions.lock.yaml" $name $app.lockComponent) }}{{ end }}
+{{-   if not $component.pinned }}{{ fail (printf "%s: componente %s não está fixado (pinned: false)" $name $app.lockComponent) }}{{ end }}
+{{-   if $app.lockValues }}
+{{-     $lockValues = tpl $app.lockValues (dict "images" $component.images "Template" $.Template) | fromYaml }}
+{{-   end }}
+{{- end }}
+{{- $valueFiles := list (printf "gitops/values/base/%s.yaml" $name) (printf "gitops/values/%s/%s.yaml" $.Values.env $name) }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $app.wave | default 0 | quote }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: lakehouse
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $app.namespace }}
+{{- if eq $app.source "lock" }}
+{{-   $chart := (index $.Values.components $app.lockComponent).chart }}
+  sources:
+    - repoURL: {{ $chart.repo | quote }}
+      chart: {{ $chart.name }}
+      targetRevision: {{ $chart.version | quote }}
+      helm:
+        releaseName: {{ $name }}
+        ignoreMissingValueFiles: true
+        valueFiles:
+{{- range $valueFiles }}
+          - $values/{{ . }}
+{{- end }}
+{{- with $lockValues }}
+        valuesObject:
+          {{- toYaml . | nindent 10 }}
+{{- end }}
+    - repoURL: {{ $.Values.git.repoURL | quote }}
+      targetRevision: {{ $.Values.git.revision | quote }}
+      ref: values
+{{- else if eq $app.source "local" }}
+  source:
+    repoURL: {{ $.Values.git.repoURL | quote }}
+    targetRevision: {{ $.Values.git.revision | quote }}
+    path: {{ $app.path }}
+    helm:
+      releaseName: {{ $name }}
+      ignoreMissingValueFiles: true
+      valueFiles:
+{{- range $valueFiles }}
+        {{- /* Charts locais ficam em gitops/charts/<nome>: os values estão em ../../values/ */}}
+        - {{ . | replace "gitops/" "../../" }}
+{{- end }}
+{{- with $lockValues }}
+      valuesObject:
+        {{- toYaml . | nindent 8 }}
+{{- end }}
+{{- else }}
+{{-   fail (printf "%s: source deve ser lock ou local" $name) }}
+{{- end }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+{{- if $app.serverSideApply }}
+      - ServerSideApply=true
+{{- end }}
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+{{- end }}
+{{- end }}

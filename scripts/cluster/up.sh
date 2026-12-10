@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# make up: cria o Kind, aplica as stacks cluster e bootstrap, espera o Argo CD e roda o smoke.
+# Variáveis: PROFILE (min|full), GIT_REPO_URL e GIT_REVISION (padrão: origin e HEAD publicado).
+set -euo pipefail
+
+# shellcheck source=scripts/cluster/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+PROFILE="${PROFILE:-min}"
+started=$(date +%s)
+
+command -v docker >/dev/null || die "Docker não encontrado."
+docker info >/dev/null 2>&1 || die "O daemon do Docker não está rodando."
+for t in tofu kubectl kind; do
+  command -v "$t" >/dev/null || die "$t não encontrado: rode 'make tools' (mise)."
+done
+
+# O Argo CD sincroniza do Git: o commit precisa estar publicado no remoto.
+if [ -z "${GIT_REPO_URL:-}" ]; then
+  GIT_REPO_URL="$(git -C "$ROOT" remote get-url origin)"
+  GIT_REPO_URL="${GIT_REPO_URL/git@github.com:/https://github.com/}"
+fi
+# Nunca leve credencial embutida (https://user:token@...) para logs, Applications ou state.
+GIT_REPO_URL="$(printf '%s' "$GIT_REPO_URL" | sed -E 's#^(https?://)[^/@]+@#\1#')"
+case "$GIT_REPO_URL" in
+  https://*) ;;
+  *) die "GIT_REPO_URL precisa ser HTTPS público (o Argo CD lê o repositório sem credencial): $GIT_REPO_URL" ;;
+esac
+if [ -z "${GIT_REVISION:-}" ]; then
+  GIT_REVISION="$(git -C "$ROOT" rev-parse HEAD)"
+  if ! grep -q . < <(git -C "$ROOT" branch -r --contains "$GIT_REVISION" 2>/dev/null); then
+    die "O commit $GIT_REVISION não está publicado no remoto. O Argo CD lê do Git: faça push antes do make up (ou defina GIT_REVISION)."
+  fi
+  if [ -n "$(git -C "$ROOT" status --porcelain -- gitops versions.lock.yaml)" ]; then
+    log "aviso: há mudanças locais em gitops/ ou versions.lock.yaml que o Argo CD não vai ver (ele lê o commit $GIT_REVISION)."
+  fi
+fi
+
+ensure_state_passphrase
+mkdir -p "$WORK_DIR"
+
+log "perfil=$PROFILE commit=$GIT_REVISION repo=$GIT_REPO_URL"
+
+log "stack cluster: Kind + registro local"
+tofu_stack cluster apply -auto-approve \
+  -var "profile=$PROFILE" \
+  -var "http_host_port=$HTTP_PORT" \
+  -var "https_host_port=$HTTPS_PORT"
+
+log "stack bootstrap: Cilium, namespaces base, cert-manager, Argo CD e app raiz"
+tofu_stack bootstrap apply -auto-approve \
+  -var "kubeconfig_path=$KUBECONFIG_FILE" \
+  -var "kube_context=$KUBE_CONTEXT" \
+  -var "profile=$PROFILE" \
+  -var "git_repo_url=$GIT_REPO_URL" \
+  -var "git_revision=$GIT_REVISION" \
+  -var "base_domain=$BASE_DOMAIN"
+
+log "aguardando nós Ready"
+k wait --for=condition=Ready nodes --all --timeout=300s >/dev/null
+
+"$ROOT/scripts/cluster/wait-argocd.sh"
+
+# CA de Dev para clientes no host (curl, navegador).
+k -n cert-manager get secret lakehouse-dev-ca -o jsonpath='{.data.ca\.crt}' | base64 -d >"$CA_FILE"
+
+elapsed=$(($(date +%s) - started))
+log "cluster pronto em $((elapsed / 60))m$((elapsed % 60))s"
+printf '%s\n' "$elapsed" >"$WORK_DIR/up-seconds"
+
+"$ROOT/scripts/cluster/smoke.sh"
+
+cat <<EOF
+
+Argo CD:   $(service_url argocd)
+CA de Dev: $CA_FILE (confie nela no navegador ou use curl --cacert)
+kubectl:   kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT get pods -A
+Usuário admin do Argo CD: senha inicial no Secret argocd-initial-admin-secret (OIDC chega na F2).
+EOF

@@ -1,0 +1,38 @@
+{{- if not .Values.git.repoURL }}{{ fail "git.repoURL é obrigatório" }}{{ end }}
+{{- if not .Values.git.revision }}{{ fail "git.revision é obrigatório" }}{{ end }}
+{{- if not (has .Values.profile (list "min" "full")) }}{{ fail "profile deve ser min ou full" }}{{ end }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lakehouse-root
+  namespace: {{ .Release.Namespace }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: lakehouse
+  source:
+    repoURL: {{ .Values.git.repoURL | quote }}
+    targetRevision: {{ .Values.git.revision | quote }}
+    path: gitops/apps
+    helm:
+      valueFiles:
+        - ../profiles/{{ .Values.profile }}.yaml
+        - ../../versions.lock.yaml
+      valuesObject:
+        git:
+          repoURL: {{ .Values.git.repoURL | quote }}
+          revision: {{ .Values.git.revision | quote }}
+        env: {{ .Values.env | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .Release.Namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

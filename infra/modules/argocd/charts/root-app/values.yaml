@@ -1,0 +1,8 @@
+git:
+  repoURL: ""
+  revision: ""
+profile: min
+env: dev
+project:
+  sourceRepos: []
+  destinationNamespaces: []

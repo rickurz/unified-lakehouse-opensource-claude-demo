@@ -1,0 +1,51 @@
+# Valores vindos de fora deste arquivo:
+#   - enabled:     gitops/profiles/<perfil>.yaml (quais componentes o perfil liga)
+#   - components:  versions.lock.yaml (chart e imagens fixados)
+#   - git, env:    Application raiz (infra/modules/argocd/charts/root-app)
+git:
+  repoURL: ""
+  revision: ""
+env: dev
+enabled: {}
+components: {}
+
+# Catálogo das apps sincronizadas pelo Argo CD (camada 2). Componentes instalados pelo
+# OpenTofu (cilium, cert-manager, argo-cd) não aparecem aqui.
+#
+# Campos:
+#   wave:            ordem de sync (sync wave da Application)
+#   namespace:       namespace de destino (já criado pelo k8s-base; o Argo CD não cria namespaces)
+#   source:          "lock"  = chart remoto de versions.lock.yaml (components.<lockComponent>.chart)
+#                    "local" = chart deste repositório em `path`
+#   lockComponent:   componente do versions.lock.yaml cujas imagens alimentam `lockValues`
+#   lockValues:      template (tpl) que recebe .images do componente e gera values de imagem
+#   serverSideApply: necessário para CRDs grandes (ex.: Gateway API, Envoy Gateway)
+catalog:
+  envoy-gateway:
+    wave: 0
+    namespace: envoy-gateway-system
+    source: lock
+    lockComponent: envoy-gateway
+    serverSideApply: true
+    lockValues: |
+      {{- $eg := dict }}
+      {{- range .images }}{{ if hasSuffix "/gateway" .repo }}{{ $eg = . }}{{ end }}{{ end }}
+      {{- if not $eg }}{{ fail "imagem envoyproxy/gateway ausente no lock" }}{{ end }}
+      deployment:
+        envoyGateway:
+          image:
+            repository: {{ $eg.repo }}
+            tag: "{{ $eg.tag }}@{{ $eg.digest }}"
+
+  platform-ingress:
+    wave: 1
+    namespace: envoy-gateway-system
+    source: local
+    path: gitops/charts/platform-ingress
+    lockComponent: envoy-gateway
+    lockValues: |
+      {{- $proxy := dict }}
+      {{- range .images }}{{ if hasSuffix "/envoy" .repo }}{{ $proxy = . }}{{ end }}{{ end }}
+      {{- if not $proxy }}{{ fail "imagem envoyproxy/envoy ausente no lock" }}{{ end }}
+      envoyProxy:
+        image: "{{ $proxy.repo }}:{{ $proxy.tag }}@{{ $proxy.digest }}"

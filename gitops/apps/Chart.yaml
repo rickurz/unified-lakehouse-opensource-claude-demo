@@ -1,0 +1,7 @@
+apiVersion: v2
+name: apps
+description: >-
+  App-of-apps da plataforma. Gera uma Application do Argo CD por componente ligado no perfil
+  (gitops/profiles/<perfil>.yaml), com chart e imagens fixados em versions.lock.yaml.
+type: application
+version: 0.1.0

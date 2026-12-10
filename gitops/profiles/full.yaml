@@ -1,15 +1,16 @@
 # Perfil completo: gate completo (F6–F9, cenários 1 a 11). Máquina de 32 GB.
-# Consumido pelos ApplicationSets em gitops/apps/ a partir da F1.
+# Consumido pelo app-of-apps (gitops/apps) como values do Helm e pelo `make up` (workers do Kind).
 profile: full
 kind:
   workers: 3
 kyverno:
   enabled: false # Kyverno entra na F9; neste perfil roda em modo Enforce
   mode: Enforce
-components:
+enabled:
   cilium: true
   cert-manager: true
   envoy-gateway: true
+  platform-ingress: true # CA de Dev, Gateway e rotas (chart próprio)
   argo-cd: true
   seaweedfs: true
   cloudnative-pg: true

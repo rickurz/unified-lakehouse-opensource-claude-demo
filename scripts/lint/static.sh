@@ -8,8 +8,10 @@ cd "$(git rev-parse --show-toplevel)"
 status=0
 step() { printf '\n==> %s\n' "$*"; }
 
-# OpenTofu: cada diretório com .tf é uma stack ou módulo.
-mapfile -t tf_dirs < <(git ls-files '*.tf' | sed -e 's#/[^/]*$##' -e t -e 's#.*#.#' | sort -u)
+# OpenTofu: cada diretório com .tf é uma stack ou módulo. As stacks criptografam o state
+# com uma passphrase (variável); para validar basta um valor descartável.
+export TF_VAR_state_passphrase="${TF_VAR_state_passphrase:-lint-$(date +%s)-$$-validate}"
+mapfile -t tf_dirs < <(git ls-files "*.tf" | sed -e "s#/[^/]*\$##" -e t -e "s#.*#.#" | sort -u)
 if [ "${#tf_dirs[@]}" -gt 0 ]; then
   for d in "${tf_dirs[@]}"; do
     step "tofu validate: $d"
@@ -32,17 +34,34 @@ else
   step "opa check: nenhuma política Rego ainda"
 fi
 
-# Charts próprios: lint e renderização validada pelo kubeconform, com values de dev e prod.
-mapfile -t charts < <(git ls-files 'gitops/charts/*/Chart.yaml' | sed -e 's#/[^/]*$##' -e t -e 's#.*#.#')
+# Charts próprios (gitops/ e charts embutidos em módulos): helm lint e renderização validada
+# pelo kubeconform com os values de base + dev e de base + prod. Values obrigatórios só para
+# renderizar (ex.: imagem vinda do versions.lock.yaml) ficam em <chart>/ci/lint-values.yaml.
+lock_args=(-f versions.lock.yaml)
+mapfile -t charts < <(git ls-files "gitops/*Chart.yaml" "infra/modules/*/charts/*/Chart.yaml" | sed -e "s#/[^/]*\$##" | sort -u)
 for c in "${charts[@]}"; do
+  name="$(basename "$c")"
+  ci=()
+  [ -f "$c/ci/lint-values.yaml" ] && ci=(-f "$c/ci/lint-values.yaml")
   step "helm lint: $c"
-  helm lint "$c" || status=1
+  helm lint "$c" "${ci[@]}" || status=1
+
+  if [ "$c" = "gitops/apps" ]; then
+    # O app-of-apps é renderizado por perfil, com o lock como values (igual à Application raiz).
+    for profile in gitops/profiles/*.yaml; do
+      step "helm template | kubeconform: $c ($(basename "$profile" .yaml))"
+      helm template "$name" "$c" -n argocd "${ci[@]}" -f "$profile" "${lock_args[@]}" | scripts/lint/kubeconform.sh - || status=1
+    done
+    continue
+  fi
+
   for env in dev prod; do
-    values="gitops/values/$env/$(basename "$c").yaml"
     args=()
-    [ -f "$values" ] && args=(-f "$values")
+    for f in "gitops/values/base/$name.yaml" "gitops/values/$env/$name.yaml"; do
+      [ -f "$f" ] && args+=(-f "$f")
+    done
     step "helm template | kubeconform: $c ($env)"
-    helm template "$(basename "$c")" "$c" "${args[@]}" | scripts/lint/kubeconform.sh - || status=1
+    helm template "$name" "$c" "${ci[@]}" "${args[@]}" | scripts/lint/kubeconform.sh - || status=1
   done
 done
 [ "${#charts[@]}" -gt 0 ] || step "helm: nenhum chart próprio ainda"

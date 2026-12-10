@@ -1,0 +1,4 @@
+# Só para lint/renderização local (scripts/lint/static.sh); no cluster vem da Application raiz.
+git:
+  repoURL: https://github.com/example/lakehouse.git
+  revision: 0123456789abcdef0123456789abcdef01234567

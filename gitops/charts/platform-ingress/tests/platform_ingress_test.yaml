@@ -1,0 +1,115 @@
+suite: platform-ingress
+release:
+  name: platform-ingress
+  namespace: envoy-gateway-system
+set:
+  envoyProxy.image: docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+tests:
+  - it: cria a CA de Dev e o ClusterIssuer quando devCA=true
+    template: templates/tls.yaml
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.isCA
+          value: true
+        documentIndex: 1
+
+  - it: não cria CA quando devCA=false (Prod usa emissor próprio)
+    template: templates/tls.yaml
+    set:
+      tls.devCA: false
+      tls.issuerName: letsencrypt-dns01
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.issuerRef.name
+          value: letsencrypt-dns01
+
+  - it: certificado wildcard cobre o domínio base
+    template: templates/tls.yaml
+    documentIndex: 3
+    asserts:
+      - contains:
+          path: spec.dnsNames
+          content: "*.lakehouse.localtest.me"
+
+  - it: falha sem imagem do proxy
+    template: templates/gateway.yaml
+    set:
+      envoyProxy.image: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: envoyProxy.image é obrigatório
+
+  - it: falha com imagem do proxy sem digest
+    template: templates/gateway.yaml
+    set:
+      envoyProxy.image: docker.io/envoyproxy/envoy:distroless-v1.40.2
+    asserts:
+      - failedTemplate:
+          errorPattern: precisa de digest
+
+  - it: proxy em NodePort fixo no Dev
+    template: templates/gateway.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.provider.kubernetes.envoyService.type
+          value: NodePort
+      - equal:
+          path: spec.provider.kubernetes.envoyService.patch.value.spec.ports[1].nodePort
+          value: 30443
+      - equal:
+          path: spec.provider.kubernetes.envoyDeployment.container.securityContext.runAsNonRoot
+          value: true
+
+  - it: listener HTTPS só aceita rotas dos namespaces declarados
+    template: templates/gateway.yaml
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: spec.listeners[1].allowedRoutes.namespaces.selector.matchExpressions[0].values
+          value: [argocd]
+      - equal:
+          path: spec.listeners[0].allowedRoutes.namespaces.from
+          value: Same
+
+  - it: rota do Argo CD no host argocd
+    template: templates/routes.yaml
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: HTTPRoute
+      - equal:
+          path: spec.hostnames[0]
+          value: argocd.lakehouse.localtest.me
+      - equal:
+          path: metadata.namespace
+          value: argocd
+
+  - it: backend só aceita o proxy do Gateway
+    template: templates/routes.yaml
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels["gateway.envoyproxy.io/owning-gateway-name"]
+          value: lakehouse
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8080
+
+  - it: proxy e shutdown-manager com limites de CPU e memória
+    template: templates/gateway.yaml
+    documentIndex: 0
+    asserts:
+      - isNotNull:
+          path: spec.provider.kubernetes.envoyDeployment.container.resources.limits.cpu
+      - equal:
+          path: spec.provider.kubernetes.envoyDeployment.patch.value.spec.template.spec.containers[0].name
+          value: shutdown-manager
+      - isNotNull:
+          path: spec.provider.kubernetes.envoyDeployment.patch.value.spec.template.spec.containers[0].resources.limits.cpu
