@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Testes dos hooks do Claude Code (.claude/hooks). Sem dependências além de bash;
+# roda com jq (se instalado) e com o parser de fallback.
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+hooks="$root/.claude/hooks"
+export CLAUDE_PROJECT_DIR="$root"
+
+pass=0
+fail=0
+
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '%s' "$s"
+}
+
+# expect <allow|block> <hook> <json>
+expect() {
+  local want="$1" hook="$2" json="$3" desc="$4"
+  local code
+  printf '%s' "$json" | bash "$hooks/$hook" >/dev/null 2>&1
+  code=$?
+  local got="allow"
+  [ "$code" -eq 2 ] && got="block"
+  if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then got="erro($code)"; fi
+  if [ "$got" = "$want" ]; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    printf '  FALHA [%s, parser=%s] esperado=%s obtido=%s: %s\n' "$hook" "${HOOK_JSON_PARSER:-auto}" "$want" "$got" "$desc"
+  fi
+}
+
+# cmd <allow|block> <comando> [cwd relativo à raiz]
+cmd() {
+  local want="$1" command="$2" cwd="${3:-.}"
+  local json
+  json="{\"session_id\":\"t\",\"cwd\":\"$(json_escape "$root/$cwd")\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$(json_escape "$command")\"}}"
+  expect "$want" guard-commands.sh "$json" "$command (cwd=$cwd)"
+}
+
+# file <allow|block> <caminho>
+file() {
+  local want="$1" path="$2"
+  local json
+  json="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$(json_escape "$path")\",\"content\":\"x: 1\"}}"
+  expect "$want" guard-files.sh "$json" "$path"
+}
+
+run_cases() {
+  # kubectl / helm / argocd
+  cmd allow "kubectl --context kind-lakehouse get pods -A"
+  cmd allow "kubectl get pods --context=kind-lakehouse"
+  cmd allow "kubectl version --client"
+  cmd allow "kubectl config get-contexts"
+  cmd block "kubectl get pods"
+  cmd block "kubectl --context prod-eks delete ns polaris"
+  cmd block "kubectl --context kind-lakehouse-other get pods"
+  cmd allow "helm template polaris gitops/charts/polaris-bootstrap"
+  cmd allow "helm lint gitops/charts/demo"
+  cmd allow "helm upgrade --install x ./c --kube-context kind-lakehouse"
+  cmd block "helm upgrade --install x ./c"
+  cmd block "helm uninstall polaris --kube-context prod"
+  cmd allow "argocd app list --kube-context kind-lakehouse --core"
+  cmd allow "argocd app sync platform --server argocd.lakehouse.localtest.me"
+  cmd block "argocd app sync platform --server argocd.example.com"
+  cmd block "echo ok && kubectl delete ns x"
+  cmd block "FOO=bar kubectl get pods"
+  cmd block "/usr/local/bin/kubectl get pods"
+
+  # tofu
+  cmd allow "tofu fmt -check -recursive"
+  cmd allow "tofu validate"
+  cmd allow "tofu plan" "infra/envs/prod/aws"
+  cmd allow "tofu apply -auto-approve" "infra/envs/dev/cluster"
+  cmd allow "tofu -chdir=infra/envs/dev/bootstrap apply"
+  cmd allow "cd infra/envs/dev/config && tofu apply"
+  cmd block "tofu apply" "infra/envs/prod/aws"
+  cmd block "tofu -chdir=infra/envs/prod/aws apply"
+  cmd block "cd infra/envs/prod/aws && tofu destroy"
+  cmd block "terraform apply" "infra/envs/prod/aws"
+  cmd block "tofu state rm module.x" "infra/envs/prod/aws"
+
+  # aws
+  cmd block "aws s3 ls"
+  cmd block "mise exec -- aws sts get-caller-identity"
+  cmd block "ls; aws eks list-clusters"
+  cmd allow "grep -r aws infra/"
+  cmd allow "echo awscli"
+
+  # git push
+  cmd allow "git push -u origin fase/F0-repositorio"
+  cmd block "git push --force"
+  cmd block "git push -f origin main"
+  cmd block "git push --force-with-lease origin x"
+  cmd block "git push origin +main"
+  cmd block "git -C . push --force"
+  cmd allow "git status"
+
+  # rm -rf
+  cmd allow "rm -rf .out"
+  cmd allow "rm -rf infra/envs/dev/.state"
+  cmd allow "rm -f /tmp/arquivo"
+  cmd block "rm -rf /"
+  cmd block "rm -rf ~"
+  cmd block "rm -rf ../outro-projeto"
+  cmd block "rm -fr /tmp/x"
+  cmd block "rm -r -f /etc"
+  cmd block "rm --recursive --force /var"
+  cmd block "rm -rf ."
+  # shellcheck disable=SC2016 # o $HOME é literal: o hook precisa ver a variável sem expandir
+  cmd block 'rm -rf "$HOME"'
+  cmd allow "cd gitops && rm -rf charts/demo/charts"
+  cmd block "cd .. && rm -rf unified"
+
+  # guard-files
+  file allow "$root/infra/modules/kind-cluster/main.tf"
+  file allow "$root/.env.example"
+  file block "$root/infra/envs/dev/.state/cluster.tfstate"
+  file block "$root/terraform.tfstate.backup"
+  file block "$root/.env"
+  file block "$root/apps/polaris-console/.env.local"
+  file block "$root/kubeconfig"
+  file block "$root/.out/lakehouse.kubeconfig"
+  file block "/home/dev/.kube/config"
+}
+
+echo "hooks: parser de fallback (sed)"
+HOOK_JSON_PARSER="sed" run_cases
+if command -v jq >/dev/null 2>&1; then
+  echo "hooks: parser jq"
+  HOOK_JSON_PARSER=auto run_cases
+else
+  echo "hooks: jq ausente, casos com jq pulados"
+fi
+
+echo "hooks: $pass ok, $fail falha(s)"
+[ "$fail" -eq 0 ]

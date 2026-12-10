@@ -1,0 +1,38 @@
+# Perfil mínimo: gate mínimo (F0–F5, cenários 1 a 7).
+# Precisa caber no runner padrão do GitHub: ≤ 12 GB de RAM e ≤ 10 GB de imagens (RNF-11).
+# Adicionar componente aqui exige ADR.
+# Consumido pelos ApplicationSets em gitops/apps/ a partir da F1.
+profile: min
+kind:
+  workers: 2
+kyverno:
+  enabled: false # Kyverno entra na F9; neste perfil roda em modo Audit
+  mode: Audit
+components:
+  cilium: true
+  cert-manager: true
+  envoy-gateway: true
+  argo-cd: true
+  seaweedfs: true
+  cloudnative-pg: true
+  keycloak: true
+  openbao: true
+  external-secrets: true
+  polaris: true
+  trino: true
+  opa: true
+  spark-kubernetes-operator: true
+  superset: true
+  valkey: true
+  polaris-console: true
+  kube-prometheus-stack: true
+  loki: true
+  airflow: false
+  dbt: false
+  strimzi: false
+  debezium: false
+  openmetadata: false
+  tempo: false
+  opentelemetry-collector: false
+  velero: false
+  flink: false

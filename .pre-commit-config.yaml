@@ -1,0 +1,89 @@
+# Hooks locais usam as ferramentas fixadas em .mise.toml (language: system),
+# então a versão é a mesma no laptop, no CI e nos hooks do Claude Code.
+# Instalar: `make tools` (instala o mise e roda `pre-commit install`).
+minimum_pre_commit_version: "4.0.0"
+default_install_hook_types: [pre-commit]
+exclude: ^(LICENSE|CODE_OF_CONDUCT\.md)$
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: ^gitops/charts/[^/]+/templates/
+
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (segredos)
+        entry: scripts/lint/gitleaks.sh
+        language: system
+        pass_filenames: true
+
+      - id: yamllint
+        name: yamllint
+        entry: yamllint --format parsable
+        language: system
+        types_or: [yaml]
+
+      - id: prettier
+        name: prettier (YAML/JSON)
+        entry: prettier --check
+        language: system
+        types_or: [yaml, json]
+        exclude: ^gitops/charts/[^/]+/templates/
+
+      - id: tofu-fmt
+        name: tofu fmt
+        entry: scripts/lint/tofu-fmt.sh
+        language: system
+        files: \.(tf|tfvars|tftest\.hcl)$
+
+      - id: tflint
+        name: tflint
+        entry: scripts/lint/tflint.sh
+        language: system
+        files: \.tf$
+        require_serial: true
+
+      - id: opa-fmt
+        name: opa fmt
+        entry: opa fmt --fail --list
+        language: system
+        files: \.rego$
+
+      - id: kubeconform
+        name: kubeconform (manifests)
+        entry: scripts/lint/kubeconform.sh
+        language: system
+        files: ^(gitops/apps|governance/kyverno)/.*\.ya?ml$
+        exclude: (^|/)kyverno-test\.ya?ml$
+
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck --external-sources
+        language: system
+        types: [shell]
+
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check
+        language: system
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format --check
+        entry: ruff format --check
+        language: system
+        types: [python]

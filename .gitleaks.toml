@@ -1,0 +1,12 @@
+title = "lakehouse gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Arquivos sem segredos reais"
+paths = [
+  '''LICENSE''',
+  '''CODE_OF_CONDUCT\.md''',
+  '''tests/hooks/fixtures/.*''',
+]

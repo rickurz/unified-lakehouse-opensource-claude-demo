@@ -1,0 +1,22 @@
+name: Proposta
+description: Nova capacidade, componente ou mudança de decisão
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema ou objetivo
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+      description: O que mudar. Componentes novos precisam de licença OSI; mudanças em decisões fechadas ou no perfil min exigem ADR.
+    validations:
+      required: true
+  - type: input
+    id: prd
+    attributes:
+      label: Requisitos do PRD relacionados
+      placeholder: "ex.: RF-12, SEG-06, cenário 10"

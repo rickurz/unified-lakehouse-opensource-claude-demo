@@ -1,0 +1,36 @@
+# Perfil completo: gate completo (F6–F9, cenários 1 a 11). Máquina de 32 GB.
+# Consumido pelos ApplicationSets em gitops/apps/ a partir da F1.
+profile: full
+kind:
+  workers: 3
+kyverno:
+  enabled: false # Kyverno entra na F9; neste perfil roda em modo Enforce
+  mode: Enforce
+components:
+  cilium: true
+  cert-manager: true
+  envoy-gateway: true
+  argo-cd: true
+  seaweedfs: true
+  cloudnative-pg: true
+  keycloak: true
+  openbao: true
+  external-secrets: true
+  polaris: true
+  trino: true
+  opa: true
+  spark-kubernetes-operator: true
+  superset: true
+  valkey: true
+  polaris-console: true
+  kube-prometheus-stack: true
+  loki: true
+  airflow: true
+  dbt: true
+  strimzi: true
+  debezium: true
+  openmetadata: true
+  tempo: true
+  opentelemetry-collector: true
+  velero: true
+  flink: false # opcional (RF-17)

@@ -1,0 +1,33 @@
+# Gate mínimo: perfil min em Kind + cenários 1 a 7, no runner padrão (4 vCPU, 16 GB, 14 GB de disco).
+# Ainda vazio na F0: `make up` chega na F1 e `make demo` na F5.
+name: gate-min
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate-min:
+    name: gate mínimo (PROFILE=min)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Gate ainda vazio
+        run: |
+          {
+            echo "## Gate mínimo"
+            echo "Ainda vazio: \`make up PROFILE=min\` chega na F1 e \`make demo\` (cenários 1 a 7) na F5."
+          } >> "$GITHUB_STEP_SUMMARY"
