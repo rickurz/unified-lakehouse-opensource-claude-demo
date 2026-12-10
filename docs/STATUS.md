@@ -7,7 +7,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | Fase | Foco | Estado |
 | --- | --- | --- |
 | F0 | Repositório e tooling | concluída (PR #1, `e739cac`) |
-| F1 | Cluster e base | implementada; aceite em Kind pendente (gate-min no CI) |
+| F1 | Cluster e base | aceite verde (aguarda merge do PR #2) |
 | F2 | Identidade e dados base | não iniciada |
 | F3 | Catálogo Apache Polaris | não iniciada |
 | F4 | Engines | não iniciada |
@@ -44,7 +44,9 @@ Branch: `fase/F0-repositorio`
 
 ## F1 · Cluster e base
 
-Branch: `fase/F1-cluster-base`. Decisões em [ADR 0002](adr/0002-base-cluster-gitops.md).
+Branch: `fase/F1-cluster-base`, PR #2. Decisões em [ADR 0002](adr/0002-base-cluster-gitops.md).
+
+No caminho até o verde, o `gate-min` pegou três problemas que os testes estáticos não pegavam, todos corrigidos e registrados: `externalTrafficPolicy: Local` do Envoy descartando o NodePort no Kind; o plano do `tofu destroy` imprimindo o kubeconfig no log do CI; e o webhook do cert-manager inacessível com `ipBlock` restrito ao CIDR dos nós.
 
 ### Entregas
 - [x] Módulo `kind-cluster`: Kind v1.35.8 sem CNI padrão e sem kube-proxy, registro local em 127.0.0.1:5001, workers por perfil (`min` 2, `full` 3), portas 80/443 só em 127.0.0.1
@@ -58,16 +60,15 @@ Branch: `fase/F1-cluster-base`. Decisões em [ADR 0002](adr/0002-base-cluster-gi
 ### Aceite
 | Critério | Estado | Evidência |
 | --- | --- | --- |
-| `tofu test` dos módulos passa | verde (local) | 32 testes em 5 módulos (`kind-cluster` 8, `k8s-base` 8, `cilium` 4, `cert-manager` 4, `argocd` 8), OpenTofu 1.13.11, 2026-12-10 |
-| Charts próprios testados | verde (local) | `helm unittest`: 19 testes (`apps` e `platform-ingress`); `kubeconform` dev/prod e perfis min/full, 2026-12-10 |
-| `make up PROFILE=min` cria o cluster | pendente | Roda no `gate-min` (o Argo CD lê o commit publicado: exige push) |
-| Argo CD em HTTPS e apps `Synced/Healthy` | pendente | `tests/smoke/f1/02-argocd-https.sh` e `03-argocd-apps.sh` no `gate-min` |
-| PSS e default-deny (SEG-13, SEG-14) | pendente | `tests/smoke/f1/04-pod-security.sh` e `05-network-policy.sh` no `gate-min` |
+| `tofu test` dos módulos passa | verde | 32 testes em 5 módulos (`kind-cluster` 8, `k8s-base` 8, `cilium` 4, `cert-manager` 4, `argocd` 8), OpenTofu 1.13.11, 2026-12-10 |
+| Charts próprios testados | verde | `helm unittest`: 19 testes (`apps` e `platform-ingress`); `kubeconform` dev/prod e perfis min/full, 2026-12-10 |
+| `make up PROFILE=min` cria o cluster | verde | `gate-min` do PR #2, commit `ec700eb` ([run 48620961474](https://github.com/rickurz/unified-lakehouse-opensource-claude-demo/actions/runs/48620961474)): cluster pronto em 3m51s no runner padrão, 2026-12-10 |
+| Argo CD em HTTPS e apps `Synced/Healthy` | verde | Mesmo run: `lakehouse-root`, `envoy-gateway` e `platform-ingress` Synced/Healthy; `02-argocd-https.sh` (200 com a CA de Dev, recusa sem a CA, 301 de HTTP) e `03-argocd-apps.sh` ok |
+| PSS e default-deny (SEG-13, SEG-14) | verde | Mesmo run: `04-pod-security.sh` e `05-network-policy.sh` ok (smoke: 5 ok, 0 falhas) |
 | Hooks bloqueiam o proibido | verde (local) | `tests/hooks/run.sh`: todos ok (parser sed; jq roda no CI) |
 
 ### Orçamento de recursos (RNF-11, perfil `min`)
-Requests somados ≈ 2 GB (revisão k8s). Medição real (`docker stats`, imagens por nó e tempo de `make up`) sai no resumo do job `gate-min`.
+Requests somados ≈ 2 GB (revisão k8s); `make up` + smoke em ~4 min no runner padrão (meta ≤ 15 min, RNF-07). Memória dos nós e tamanho das imagens por nó ficam no resumo do job `gate-min` de cada PR.
 
 ### Pendências
-- Primeira execução do `gate-min` com cluster real (push da branch + PR).
 - ServiceMonitors (F5), login admin do Argo CD desligado após OIDC (F2), restrição de egress do repo-server por FQDN (F9). Ver ADR 0002.
