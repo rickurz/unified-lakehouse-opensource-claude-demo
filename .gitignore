@@ -1,0 +1,49 @@
+# OpenTofu
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+infra/envs/dev/.state/
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Segredos e acessos locais
+.env
+.env.*
+!.env.example
+kubeconfig
+*.kubeconfig
+.kube/
+
+# Helm
+gitops/charts/*/charts/
+*.tgz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node (prettier via mise)
+node_modules/
+
+# Saídas locais
+.out/
+*.log
+
+# Claude Code: configuração local, não versionada
+.claude/settings.local.json
+
+# Editores e SO
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

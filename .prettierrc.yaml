@@ -1,0 +1,6 @@
+printWidth: 120
+proseWrap: preserve
+overrides:
+  - files: ["*.yaml", "*.yml"]
+    options:
+      singleQuote: false

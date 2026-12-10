@@ -1,0 +1,37 @@
+name: Bug
+description: Algo não funciona como o PRD ou a documentação descrevem
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: Comportamento observado e o esperado.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Como reproduzir
+      description: "Comandos executados (ex.: `make up PROFILE=min`, `make demo`) e o cenário afetado."
+      render: shell
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Perfil
+      options: [min, full, não se aplica]
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Ambiente
+      description: SO, RAM/CPU do host, versão do Docker e saída de `mise ls`.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs relevantes
+      description: Trechos curtos. Não cole credenciais, nem as de demonstração.
+      render: text

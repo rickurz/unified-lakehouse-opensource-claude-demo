@@ -1,0 +1,76 @@
+# Versões fixadas de charts e imagens dos componentes da plataforma.
+# Ferramentas de desenvolvimento (tofu, kind, helm, ...) ficam em .mise.toml.
+#
+# Regras:
+#   - `floor` é o piso definido no PRD (null quando o PRD não fixa um); a versão
+#     fixada nunca fica abaixo dele.
+#   - Cada componente é fixado na fase que o introduz (`phase`), com a última patch
+#     estável na data, depois de ler a doc oficial dessa versão.
+#   - Até lá, `pinned: false` e `chart`/`images` vazios.
+#   - Upgrade = PR alterando este arquivo (RNF-09).
+#   - Imagens upstream oficiais, com tag e digest. Nunca Bitnami.
+#
+# Formato de um componente fixado:
+#   polaris:
+#     floor: "1.9"
+#     phase: F3
+#     license: Apache-2.0
+#     pinned: true
+#     chart: {repo: https://downloads.apache.org/polaris/helm-chart, name: polaris, version: "x.y.z"}
+#     images:
+#       - {repo: apache/polaris, tag: "x.y.z", digest: "sha256:..."}
+
+schemaVersion: 1
+
+components:
+  # Base do cluster (F1)
+  cilium: { floor: null, phase: F1, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  cert-manager: { floor: null, phase: F1, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  envoy-gateway: { floor: null, phase: F1, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  argo-cd: { floor: "3", phase: F1, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Identidade e dados base (F2)
+  seaweedfs: { floor: "3", phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  cloudnative-pg: { floor: null, phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  postgresql: { floor: "17", phase: F2, license: PostgreSQL, pinned: false, chart: null, images: [] }
+  openbao: { floor: "2", phase: F2, license: MPL-2.0, pinned: false, chart: null, images: [] }
+  external-secrets: { floor: null, phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  keycloak: { floor: "26", phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Catálogo (F3)
+  iceberg: { floor: "1.11", phase: F3, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  polaris: { floor: "1.9", phase: F3, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  pyiceberg: { floor: "0.12", phase: F3, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Engines (F4)
+  trino: { floor: "482", phase: F4, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  spark: { floor: "4.1", phase: F4, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  spark-kubernetes-operator: { floor: "0.9", phase: F4, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Governança essencial (F5)
+  opa: { floor: "1", phase: F5, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  superset: { floor: "6.1", phase: F5, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  valkey: { floor: null, phase: F5, license: BSD-3-Clause, pinned: false, chart: null, images: [] }
+  kube-prometheus-stack: { floor: null, phase: F5, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  loki: { floor: null, phase: F5, license: AGPL-3.0, pinned: false, chart: null, images: [] }
+
+  # Pipelines (F6)
+  airflow: { floor: "3", phase: F6, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  dbt-core: { floor: "1.10", phase: F6, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  strimzi: { floor: null, phase: F6, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  kafka: { floor: "4", phase: F6, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  debezium: { floor: null, phase: F6, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Metadados e linhagem (F7)
+  openmetadata: { floor: "1.12", phase: F7, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Operação (F8)
+  tempo: { floor: null, phase: F8, license: AGPL-3.0, pinned: false, chart: null, images: [] }
+  opentelemetry-collector: { floor: null, phase: F8, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  velero: { floor: null, phase: F8, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Hardening (F9)
+  kyverno: { floor: null, phase: F9, license: Apache-2.0, pinned: false, chart: null, images: [] }
+
+  # Opcional (perfil full)
+  flink: { floor: "2.1", phase: optional, license: Apache-2.0, pinned: false, chart: null, images: [] }

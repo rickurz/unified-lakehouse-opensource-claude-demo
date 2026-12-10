@@ -1,0 +1,6 @@
+# Normaliza fins de linha: scripts e configs precisam de LF mesmo em checkouts no Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.tgz binary
