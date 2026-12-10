@@ -101,6 +101,16 @@ run_cases() {
   cmd block 'r${M} -rf /'
   # shellcheck disable=SC2016
   cmd block '`which kubectl` delete ns x'
+  # shellcheck disable=SC2016
+  cmd block 'a${W}s s3 ls'
+  # Texto de string multilinha (ex.: script node -e) não é tratado como comando dinâmico.
+  # shellcheck disable=SC2016
+  cmd allow 'node -e "s+=`
+## Seção
+`"'
+  # shellcheck disable=SC2016
+  cmd allow 'node -e "x
+foo$bar = 1"'
 
   # tofu
   cmd allow "tofu fmt -check -recursive"

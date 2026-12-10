@@ -189,11 +189,21 @@ while IFS= read -r seg; do
   done
   first="${first##*/}"
   first="${first#\\}"
-  # O nome do binário precisa ser literal: kube$X, ${K}ctl, crase ou escape não são verificáveis.
+  # Nome do binário montado em tempo de execução (${K}ctl, kube$X, `cmd`) não é verificável.
+  # Bloqueia quando começa dinâmico ou quando o trecho literal inicial pode virar um binário
+  # vigiado; outros casos (ex.: linhas de texto dentro de strings multilinha) passam.
   # Variável só no diretório (ex.: "$S/helm.exe") é aceita: o binário continua literal.
   # shellcheck disable=SC1003 # '\' é a barra invertida literal
   case "$first" in
-    *'$'* | *'`'* | *'\'*) hook_block "nome de comando com variável, substituição ou escape não é verificável: $first" ;;
+    *'$'* | *'`'* | *'\'*)
+      lead="${first%%[\$\`\\]*}"
+      [ -n "$lead" ] || hook_block "nome de comando com variável, substituição ou escape não é verificável: $first"
+      for guarded in kubectl helm argocd tofu terraform aws git rm; do
+        case "$guarded" in
+          "$lead"*) hook_block "nome de comando com variável, substituição ou escape não é verificável: $first" ;;
+        esac
+      done
+      ;;
   esac
   first="${first%.exe}"
   # Normaliza a primeira palavra (caminho absoluto ou .exe).
