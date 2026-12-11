@@ -105,3 +105,16 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "database.egressTo é obrigatório"
+
+  - it: HTTPRoute no Gateway compartilhado, no host do hostname
+    template: templates/httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: keycloak.lakehouse.localtest.me
+      - equal:
+          path: spec.parentRefs[0].namespace
+          value: envoy-gateway-system
+      - equal:
+          path: spec.rules[0].backendRefs[0].name
+          value: keycloak

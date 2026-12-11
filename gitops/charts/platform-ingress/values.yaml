@@ -38,6 +38,8 @@ envoyProxy:
 
 # Serviços publicados no Gateway. Cada rota gera o HTTPRoute e as NetworkPolicies
 # de saída (proxy -> backend) e de entrada (no namespace do backend).
+# ownRoute: true -> o HTTPRoute vem no chart do próprio componente (sobe numa wave posterior;
+# um HTTPRoute sem o Service ainda criado fica Degraded e travaria as waves do app-of-apps).
 routes:
   - name: argocd
     host: argocd
@@ -51,6 +53,7 @@ routes:
     host: keycloak
     namespace: keycloak
     service: keycloak
+    ownRoute: true
     port: 80
     targetPort: 8080
     podSelector:

@@ -1,4 +1,5 @@
 {{- range .Values.routes }}
+{{- if not .ownRoute }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -18,6 +19,7 @@ spec:
     - backendRefs:
         - name: {{ .service }}
           port: {{ .port }}
+{{- end }}
 ---
 # Entrada no backend: só os pods do Envoy deste Gateway.
 apiVersion: networking.k8s.io/v1

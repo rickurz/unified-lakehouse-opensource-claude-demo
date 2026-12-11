@@ -122,15 +122,12 @@ tests:
           path: spec.provider.kubernetes.envoyService.externalTrafficPolicy
           value: Cluster
 
-  - it: rota do Keycloak no host keycloak
+  - it: o Keycloak traz o próprio HTTPRoute (sobe depois); aqui só as NetworkPolicies
     template: templates/routes.yaml
-    documentSelector:
-      path: metadata.name
-      value: keycloak
     asserts:
-      - equal:
-          path: spec.hostnames[0]
-          value: keycloak.lakehouse.localtest.me
+      - notEqual:
+          path: metadata.name
+          value: keycloak
 
   - it: Service do proxy com nome fixo (alvo do rewrite do CoreDNS)
     template: templates/gateway.yaml

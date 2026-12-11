@@ -17,6 +17,11 @@ database:
   # Destinos (NetworkPolicyPeer) liberados na porta do banco. Obrigatório.
   egressTo: []
 
+# HTTPRoute no Gateway compartilhado (chart platform-ingress), no host do `hostname`.
+route:
+  enabled: true
+  gateway: { name: lakehouse, namespace: envoy-gateway-system, sectionName: https }
+
 # Admin de bootstrap do realm master (username/password), usado só pela stack config.
 adminSecretName: keycloak-admin
 
