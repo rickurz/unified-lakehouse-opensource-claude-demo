@@ -22,5 +22,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - F2: ADR 0003 (identidade, segredos e dados base no Kind).
 
 ### Alterado
+
+- `platform-ingress`: rotas com `ownRoute` ficam no chart do componente (Keycloak), para não travar as waves do app-of-apps.
+- `argocd-server` confia na CA de Dev (`SSL_CERT_DIR` + ConfigMap `lakehouse-dev-ca`) para validar sessões OIDC.
 - F2: `make up` aplica `cluster` → `bootstrap` → `secrets` → `config`; o diagnóstico do `gate-min` não coleta logs do OpenBao (modo dev imprime o token raiz).
 - F1: perfis usam a chave `enabled` (antes `components`); `guard-commands.sh` resolve variáveis em cadeia, recusa nomes de comando não literais e exige todas as ocorrências de `--context` no Kind.

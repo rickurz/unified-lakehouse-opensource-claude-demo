@@ -8,7 +8,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | --- | --- | --- |
 | F0 | Repositório e tooling | concluída (PR #1, `e739cac`) |
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
-| F2 | Identidade e dados base | implementada; aceite em Kind aguarda o `gate-min` do PR |
+| F2 | Identidade e dados base | aceite verde (PR #3, `gate-min` em `60a3777`); aguarda merge |
 | F3 | Catálogo Apache Polaris | não iniciada |
 | F4 | Engines | não iniciada |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
@@ -94,16 +94,16 @@ Branch: `fase/F2-identidade-dados`. Decisões em [ADR 0003](adr/0003-identidade-
 | --- | --- | --- |
 | Testes de unidade | verde (local) | `tofu test`: 61 testes em 10 módulos (novos: `openbao` 5, `external-secrets` 4, `openbao-config` 5, `seaweedfs-storage` 3, `keycloak-realm` 6); `helm unittest`: 48 testes em 5 charts; hooks: 85 ok, 2026-12-10 |
 | Lint estático | verde (local) | `scripts/lint/static.sh`: `tofu validate` das 4 stacks e 10 módulos, `trivy config` sem achados, `helm lint` + `kubeconform` dev/prod e perfis min/full |
-| Login OIDC no Argo CD | pendente | `tests/smoke/f2/05-argocd-oidc.sh` no `gate-min` do PR |
-| `make credentials` mostra as senhas geradas; `git grep` não encontra segredos | pendente | `tests/smoke/f2/02-credentials.sh` (+ `gitleaks` no CI de lint) |
-| Upload/download no bucket a partir de um pod de teste | pendente | `tests/smoke/f2/04-bucket.sh` (inclui 403 anônimo e versionamento) |
-| SecretStore por namespace e isolamento entre namespaces | pendente | `tests/smoke/f2/01-external-secrets.sh` |
+| Login OIDC no Argo CD | verde | `gate-min` do PR #3, commit `60a3777` ([run 48826118728](https://github.com/rickurz/unified-lakehouse-opensource-claude-demo/actions/runs/48826118728)), 2026-12-11: `05-argocd-oidc.sh` (fluxo authorization code; platform-admin sincroniza, data-eng só lê, analyst-vendas sem acesso; admin local desligado) |
+| `make credentials` mostra as senhas geradas; `git grep` não encontra segredos | verde | Mesmo run: `02-credentials.sh` (4 usuários, senhas ≥ 20 caracteres, senhas e chaves S3 fora do Git); `gitleaks` verde no job `lint` |
+| Upload/download no bucket a partir de um pod de teste | verde | Mesmo run: `04-bucket.sh` (PUT/GET assinados, 403 anônimo, versionamento `Enabled`, chave efêmera) |
+| SecretStore por namespace e isolamento entre namespaces | verde | Mesmo run: `01-external-secrets.sh` e `03-postgres.sh`; smoke 10 ok, 0 falhas (F1 + F2) |
 
 ### Orçamento de recursos (RNF-11, perfil `min`)
-Estimativa: requests ≈ 4 GB (+1,9 GB: Keycloak 768 Mi, Postgres 512 Mi, SeaweedFS 256 Mi, OpenBao, ESO e operador CNPG 128 Mi cada) e cerca de +1,1 GB de imagens. Medição real no resumo do job `gate-min`.
+Estimativa: requests ≈ 4 GB (+1,9 GB: Keycloak 768 Mi, Postgres 512 Mi, SeaweedFS 256 Mi, OpenBao, ESO e operador CNPG 128 Mi cada) e cerca de +1,1 GB de imagens. Medição: `make up` + smoke em 5m53s no runner padrão (meta ≤ 15 min, RNF-07), 8 Applications Synced/Healthy; memória dos nós e imagens no resumo do job `gate-min`.
 
 ### Pendências
-- Rodar o `gate-min` (precisa de push e PR: o Argo CD lê o commit publicado).
+- O `gate-min` pegou quatro problemas que os testes estáticos não pegavam, todos corrigidos no PR: `rollout status` no StatefulSet do OpenBao (`OnDelete`); HTTPRoute do Keycloak criado antes do Service, que deixava o `platform-ingress` Degraded e travava as waves (rotas de componentes de waves posteriores ficam no chart do componente, `ownRoute`); `credentials.sh` sem bit de execução; e a validação da sessão OIDC no Argo CD 3.6, que ignora o `rootCA` (CA de Dev no trust store do `argocd-server`, ADR 0003).
 - Revisões `k8s-reviewer` e `security-reviewer`: sem bloqueantes. Corrigidos na fase: apps só de Dev filtradas por `envs`, referência de Prod do Keycloak (RDS, `jdbc-ping`), memória e `Recreate` do Keycloak, values de Dev fora do chart, audience no Kubernetes auth, `full_scope_allowed = false`, admin local desligado por padrão, chave S3 do Polaris só efêmera no smoke, senhas fora de argv e de log. Aceitos com fase de saída: ver ADR 0003, Consequências.
 - F5: ServiceMonitors/PodMonitors de Keycloak, SeaweedFS, CNPG, OpenBao e ESO; audit device do OpenBao e eventos do Keycloak no Loki.
 - F9: tokens de escopo mínimo no lugar do token raiz, admin do realm master fora do Gateway, TLS no OpenBao, imagem otimizada do Keycloak com `readOnlyRootFilesystem`.
