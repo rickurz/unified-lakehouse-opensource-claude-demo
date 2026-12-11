@@ -1,0 +1,11 @@
+# Operador CloudNativePG (só Dev; Prod usa RDS). A imagem vem do versions.lock.yaml via app-of-apps.
+# O chart já traz securityContext restricted e probes; o webhook (9443) é liberado pelo k8s-base.
+replicaCount: 1
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+
+# PodMonitor quando o Prometheus Operator existir (F5).
+monitoring:
+  podMonitorEnabled: false

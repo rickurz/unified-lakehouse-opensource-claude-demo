@@ -1,0 +1,7 @@
+apiVersion: v2
+name: postgres
+description: >-
+  PostgreSQL de Dev pelo operador CloudNativePG: um Cluster de 1 instância com um banco e um role por
+  serviço (Polaris, Keycloak, Superset), senhas vindas do OpenBao e NetworkPolicies por cliente.
+type: application
+version: 0.1.0

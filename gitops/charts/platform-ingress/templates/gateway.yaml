@@ -37,6 +37,10 @@ spec:
                       resources:
                         {{- toYaml .Values.envoyProxy.shutdownManagerResources | nindent 24 }}
       envoyService:
+        {{- with .Values.envoyProxy.service.name }}
+        # Nome fixo: alvo do rewrite do CoreDNS (k8s-base, gateway_dns).
+        name: {{ . }}
+        {{- end }}
         type: {{ .Values.envoyProxy.service.type }}
         externalTrafficPolicy: {{ .Values.envoyProxy.service.externalTrafficPolicy }}
         {{- if eq .Values.envoyProxy.service.type "NodePort" }}

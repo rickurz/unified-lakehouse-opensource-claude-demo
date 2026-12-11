@@ -1,0 +1,19 @@
+# Referência de Prod (não aplicada no projeto): HA, domínio real e o RDS compartilhado (PRD,
+# Arquitetura AWS). A senha continua vindo do OpenBao pelo ExternalSecret keycloak-db.
+replicas: 2
+strategy: RollingUpdate
+hostname: https://keycloak.lakehouse.example.com
+# Cluster Infinispan com descoberta jdbc-ping (padrão do Keycloak 26) pelo próprio RDS.
+cache: ispn
+
+database:
+  # Endpoint do RDS (output do módulo aws-rds na F9).
+  host: lakehouse-shared.rds.lakehouse.example.com
+  egressTo:
+    # Sub-redes privadas de banco da VPC (módulo aws-vpc, F9).
+    - ipBlock:
+        cidr: 10.0.32.0/20
+
+resources:
+  requests: { cpu: 500m, memory: 1Gi }
+  limits: { cpu: "2", memory: 2Gi }

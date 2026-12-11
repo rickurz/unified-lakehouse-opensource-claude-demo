@@ -1,5 +1,5 @@
 # Gate mínimo: perfil min em Kind no runner padrão (4 vCPU, 16 GB, 14 GB de disco).
-# F1: make up (cluster, bootstrap, Argo CD e smoke). `make demo` (cenários 1 a 7) entra na F5.
+# F1–F2: make up (cluster, bootstrap, segredos, Keycloak, Argo CD e smoke). `make demo` (cenários 1 a 7) entra na F5.
 name: gate-min
 
 on:
@@ -68,8 +68,11 @@ jobs:
           kc get nodes -o wide || true
           kc get pods -A -o wide || true
           kc get applications.argoproj.io -n argocd -o wide || true
+          kc get secretstores.external-secrets.io,externalsecrets.external-secrets.io -A || true
+          kc get clusters.postgresql.cnpg.io -A || true
           kc get events -A --sort-by=.lastTimestamp | tail -n 60 || true
-          for p in $(kc get pods -A --no-headers | awk '$4 != "Running" && $4 != "Completed" {print $1"/"$2}'); do
+          # O OpenBao em modo dev imprime o token raiz na subida: os logs dele nunca vão para o CI.
+          for p in $(kc get pods -A --no-headers | awk '$1 != "openbao" && $4 != "Running" && $4 != "Completed" {print $1"/"$2}'); do
             echo "::group::logs $p"
             kc -n "${p%%/*}" logs "${p#*/}" --all-containers --tail=60 || true
             echo "::endgroup::"

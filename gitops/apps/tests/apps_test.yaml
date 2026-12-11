@@ -10,27 +10,27 @@ set:
 templates:
   - templates/applications.yaml
 tests:
-  - it: perfil min liga envoy-gateway e platform-ingress
+  - it: perfil min liga as apps da F1 e da F2
     values:
       - ../../profiles/min.yaml
     asserts:
       - hasDocuments:
-          count: 2
+          count: 7
       - equal:
           path: metadata.name
-          value: envoy-gateway
+          value: cloudnative-pg
         documentIndex: 0
       - equal:
           path: metadata.name
-          value: platform-ingress
-        documentIndex: 1
+          value: seaweedfs
+        documentIndex: 6
 
-  - it: perfil full também gera as apps da F1
+  - it: perfil full também gera as apps da F1 e da F2
     values:
       - ../../profiles/full.yaml
     asserts:
       - hasDocuments:
-          count: 2
+          count: 7
 
   - it: componente desligado no perfil não gera Application
     values:
@@ -39,12 +39,14 @@ tests:
       enabled.platform-ingress: false
     asserts:
       - hasDocuments:
-          count: 1
+          count: 6
 
   - it: chart remoto usa versão e digest do versions.lock.yaml
     values:
       - ../../profiles/min.yaml
-    documentIndex: 0
+    documentSelector:
+      path: metadata.name
+      value: envoy-gateway
     asserts:
       - equal:
           path: spec.sources[0].targetRevision
@@ -59,7 +61,9 @@ tests:
   - it: CRDs grandes com ServerSideApply e ordem por sync wave
     values:
       - ../../profiles/min.yaml
-    documentIndex: 0
+    documentSelector:
+      path: metadata.name
+      value: envoy-gateway
     asserts:
       - contains:
           path: spec.syncPolicy.syncOptions
@@ -71,7 +75,9 @@ tests:
   - it: chart local recebe a imagem do proxy fixada
     values:
       - ../../profiles/min.yaml
-    documentIndex: 1
+    documentSelector:
+      path: metadata.name
+      value: platform-ingress
     asserts:
       - equal:
           path: spec.source.path
@@ -79,6 +85,66 @@ tests:
       - matchRegex:
           path: spec.source.helm.valuesObject.envoyProxy.image
           pattern: "@sha256:[a-f0-9]{64}$"
+
+  - it: dados e identidade sobem depois dos segredos (sync waves)
+    values:
+      - ../../profiles/min.yaml
+    documentSelector:
+      path: metadata.name
+      value: keycloak
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "3"
+      - matchRegex:
+          path: spec.source.helm.valuesObject.image
+          pattern: "^quay\\.io/keycloak/keycloak:26\\.8\\.2@sha256:[a-f0-9]{64}$"
+
+  - it: SeaweedFS recebe registro, nome e tag com digest do lock
+    values:
+      - ../../profiles/min.yaml
+    documentSelector:
+      path: metadata.name
+      value: seaweedfs
+    asserts:
+      - equal:
+          path: spec.sources[0].helm.valuesObject.image.registry
+          value: docker.io
+      - equal:
+          path: spec.sources[0].helm.valuesObject.global.seaweedfs.image.name
+          value: chrislusf/seaweedfs
+      - matchRegex:
+          path: spec.sources[0].helm.valuesObject.image.tag
+          pattern: "^4\\.57@sha256:[a-f0-9]{64}$"
+
+  - it: Postgres usa a imagem fixada do componente postgresql
+    values:
+      - ../../profiles/min.yaml
+    documentSelector:
+      path: metadata.name
+      value: postgres
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.image
+          pattern: "^ghcr\\.io/cloudnative-pg/postgresql:17\\.[0-9]+-minimal-trixie@sha256:[a-f0-9]{64}$"
+
+  - it: em Prod, SeaweedFS e CNPG não são implantados (S3 e RDS)
+    values:
+      - ../../profiles/min.yaml
+    set:
+      env: prod
+    asserts:
+      - hasDocuments:
+          count: 4
+      - notEqual:
+          path: metadata.name
+          value: seaweedfs
+      - notEqual:
+          path: metadata.name
+          value: postgres
+      - notEqual:
+          path: metadata.name
+          value: cloudnative-pg
 
   - it: falha se o componente não está fixado
     values:

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: platform-secrets
+description: >-
+  Ponte OpenBao -> Secrets Kubernetes (SEG-11): por namespace, um ServiceAccount, um SecretStore com
+  Kubernetes auth (role do próprio namespace) e os ExternalSecrets. Nenhum valor de segredo passa pelo Git.
+type: application
+version: 0.1.0

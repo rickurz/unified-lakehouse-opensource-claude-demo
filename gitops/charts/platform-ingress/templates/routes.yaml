@@ -1,4 +1,5 @@
 {{- range .Values.routes }}
+{{- if not .ownRoute }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -18,6 +19,7 @@ spec:
     - backendRefs:
         - name: {{ .service }}
           port: {{ .port }}
+{{- end }}
 ---
 # Entrada no backend: só os pods do Envoy deste Gateway.
 apiVersion: networking.k8s.io/v1
@@ -94,3 +96,32 @@ spec:
           protocol: TCP
         - port: {{ .Values.envoyProxy.containerPorts.https }}
           protocol: TCP
+{{- with .Values.internalClients }}
+---
+# Entrada de pods do cluster no Envoy (o ipBlock acima não seleciona pods), só na porta HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internal-clients-to-proxy
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platform-ingress.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "platform-ingress.proxySelector" $ | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range . }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .podSelector | nindent 14 }}
+        {{- end }}
+      ports:
+        - port: {{ $.Values.envoyProxy.containerPorts.https }}
+          protocol: TCP
+{{- end }}

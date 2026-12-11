@@ -6,7 +6,7 @@
 - Versão do binário em `.mise.toml`. Não use `terraform`.
 
 ## Stacks e state
-- Uma stack por camada (PRD, "Divisão de responsabilidades"): `cluster` → `bootstrap` → `config`; Prod tem `aws` no lugar de `cluster`. Cada uma com state próprio.
+- Uma stack por camada (PRD, "Divisão de responsabilidades"): `cluster` → `bootstrap` → `secrets` → `config` (ADR 0003); Prod tem `aws` no lugar de `cluster`. Cada uma com state próprio.
 - Dependências entre stacks via `terraform_remote_state` ou outputs passados pelo Makefile. Nada de `depends_on` entre stacks.
 - Dev: backend `local` em `infra/envs/dev/.state/<stack>.tfstate` (ignorado pelo Git).
 - Prod (referência): backend `s3` com `use_lockfile = true`; nunca inicializado no projeto.
@@ -22,7 +22,7 @@
 ## Limites de responsabilidade
 - OpenTofu não gerencia releases Helm da camada 2 (plataforma): isso é do Argo CD. Na stack `bootstrap` só entram Cilium, namespaces base (`k8s-base`), cert-manager, OpenBao, External Secrets, Argo CD e a Application raiz. O Envoy Gateway é camada 2 (ADR 0002).
 - Versões vêm do `versions.lock.yaml` via `yamldecode(file(...))`; nunca repita versão ou digest em `.tf`.
-- Configuração lógica do Keycloak (provider `keycloak/keycloak`) e do OpenBao (provider `vault`) fica na stack `config`.
+- Configuração lógica do OpenBao (provider `vault`) fica na stack `secrets`; a do Keycloak (provider `keycloak/keycloak`), na stack `config`.
 
 ## Execução
 - `tofu apply`/`destroy` só em `infra/envs/dev`, normalmente via `make up`/`make down`. O hook `guard-commands.sh` bloqueia o resto.

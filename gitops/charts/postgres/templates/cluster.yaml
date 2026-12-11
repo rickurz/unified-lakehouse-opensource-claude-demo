@@ -1,0 +1,50 @@
+{{- if not .Values.image }}{{ fail "image é obrigatório (vem do versions.lock.yaml via app-of-apps)" }}{{ end }}
+{{- if not (contains "@sha256:" .Values.image) }}{{ fail "image precisa de digest (@sha256:...)" }}{{ end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Values.cluster.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgres.labels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.cluster.instances }}
+  imageName: {{ .Values.image | quote }}
+  # Sem superusuário acessível: cada serviço usa só o próprio role.
+  enableSuperuserAccess: false
+  storage:
+    size: {{ .Values.cluster.storage.size }}
+  resources:
+    {{- toYaml .Values.cluster.resources | nindent 4 }}
+  postgresql:
+    parameters:
+      {{- toYaml .Values.cluster.parameters | nindent 6 }}
+  managed:
+    roles:
+      {{- range .Values.databases }}
+      - name: {{ .name }}
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        inherit: true
+        passwordSecret:
+          name: {{ printf "role-%s" .name }}
+      {{- end }}
+{{- range .Values.databases }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: {{ printf "%s-%s" $.Values.cluster.name .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "postgres.labels" $ | nindent 4 }}
+spec:
+  name: {{ .name }}
+  owner: {{ .name }}
+  ensure: present
+  cluster:
+    name: {{ $.Values.cluster.name }}
+{{- end }}

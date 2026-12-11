@@ -103,3 +103,64 @@ run "rejeita_cidr_aberto" {
 
   expect_failures = [var.apiserver_cidrs]
 }
+
+run "webhooks_liberados_so_nas_portas_declaradas" {
+  command = plan
+
+  variables {
+    namespaces = {
+      cnpg-system = { allow_apiserver_egress = true, webhook_ports = [9443] }
+      demo        = {}
+    }
+  }
+
+  assert {
+    condition     = keys(kubernetes_network_policy_v1.allow_webhooks) == ["cnpg-system"]
+    error_message = "Só namespaces com webhook_ports recebem a liberação do kube-apiserver."
+  }
+
+  assert {
+    condition     = [for p in kubernetes_network_policy_v1.allow_webhooks["cnpg-system"].spec[0].ingress[0].ports : p.port] == ["9443"]
+    error_message = "A liberação de webhook deve se limitar às portas declaradas."
+  }
+}
+
+run "webhook_em_porta_privilegiada_e_recusado" {
+  command = plan
+
+  variables {
+    namespaces = { demo = { webhook_ports = [443] } }
+  }
+
+  expect_failures = [var.namespaces]
+}
+
+run "coredns_reescreve_o_dominio_do_gateway" {
+  command = plan
+
+  variables {
+    gateway_dns = {
+      domain  = "lakehouse.localtest.me"
+      service = "lakehouse-gateway.envoy-gateway-system.svc.cluster.local"
+    }
+  }
+
+  assert {
+    condition     = strcontains(kubernetes_config_map_v1_data.coredns[0].data["Corefile"], "name regex (.+\\.)?lakehouse\\.localtest\\.me\\.$ lakehouse-gateway.envoy-gateway-system.svc.cluster.local.")
+    error_message = "O Corefile precisa reescrever *.lakehouse.localtest.me para o Service do Gateway."
+  }
+
+  assert {
+    condition     = strcontains(kubernetes_config_map_v1_data.coredns[0].data["Corefile"], "kubernetes cluster.local")
+    error_message = "O Corefile precisa manter o plugin kubernetes."
+  }
+}
+
+run "sem_gateway_dns_o_coredns_fica_intacto" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_config_map_v1_data.coredns) == 0
+    error_message = "Sem gateway_dns o ConfigMap do CoreDNS não é tocado."
+  }
+}

@@ -71,7 +71,7 @@ tests:
     asserts:
       - equal:
           path: spec.listeners[1].allowedRoutes.namespaces.selector.matchExpressions[0].values
-          value: [argocd]
+          value: [argocd, keycloak]
       - equal:
           path: spec.listeners[0].allowedRoutes.namespaces.from
           value: Same
@@ -121,3 +121,33 @@ tests:
       - equal:
           path: spec.provider.kubernetes.envoyService.externalTrafficPolicy
           value: Cluster
+
+  - it: o Keycloak traz o próprio HTTPRoute (sobe depois); aqui só as NetworkPolicies
+    template: templates/routes.yaml
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: keycloak
+
+  - it: Service do proxy com nome fixo (alvo do rewrite do CoreDNS)
+    template: templates/gateway.yaml
+    documentSelector:
+      path: kind
+      value: EnvoyProxy
+    asserts:
+      - equal:
+          path: spec.provider.kubernetes.envoyService.name
+          value: lakehouse-gateway
+
+  - it: pods internos chegam ao proxy só pela porta HTTPS
+    template: templates/routes.yaml
+    documentSelector:
+      path: metadata.name
+      value: allow-internal-clients-to-proxy
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: argocd
+      - equal:
+          path: spec.ingress[0].ports
+          value: [{ port: 10443, protocol: TCP }]

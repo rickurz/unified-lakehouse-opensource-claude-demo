@@ -99,3 +99,40 @@ variable "destination_namespaces" {
     error_message = "destination_namespaces precisa de nomes DNS-label."
   }
 }
+
+variable "local_admin_enabled" {
+  type        = bool
+  description = "Mantém o usuário local admin. Com SSO pelo Keycloak fica false (SEG-02); o break-glass é o kubectl no contexto kind-lakehouse."
+  default     = false
+}
+
+variable "oidc_group_roles" {
+  type        = map(string)
+  description = "Grupo do Keycloak (claim groups) -> papel do Argo CD (role:admin ou role:readonly). Grupos fora do mapa não têm acesso."
+  default     = {}
+
+  validation {
+    condition     = alltrue([for r in values(var.oidc_group_roles) : contains(["role:admin", "role:readonly"], r)])
+    error_message = "oidc_group_roles aceita só role:admin ou role:readonly."
+  }
+}
+
+variable "gateway_egress" {
+  type = object({
+    namespace = string
+    port      = number
+  })
+  description = "Proxy do Envoy Gateway que publica o Keycloak: o argocd-server valida o emissor OIDC pela URL pública. null desliga."
+  default     = null
+}
+
+variable "extra_ca_configmap" {
+  type        = string
+  description = "ConfigMap (no namespace do Argo CD) com CAs extras confiadas pelo argocd-server, ex.: a CA de Dev que assina o Keycloak. null desliga."
+  default     = null
+
+  validation {
+    condition     = var.extra_ca_configmap == null || can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", var.extra_ca_configmap))
+    error_message = "extra_ca_configmap deve ser um nome DNS-1123 válido."
+  }
+}

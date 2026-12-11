@@ -45,8 +45,15 @@ locals {
     configs = {
       params = { "server.insecure" = true }
       cm = {
-        "admin.enabled"                                          = true
+        "admin.enabled"                                          = var.local_admin_enabled
         "resource.customizations.health.argoproj.io_Application" = local.application_health_lua
+      }
+      # O oidc.config (emissor, client e CA de Dev) é escrito pela stack config, que conhece o
+      # Keycloak; aqui fica só a autorização, sem acesso por padrão (SEG-02).
+      rbac = {
+        "policy.default" = ""
+        "policy.csv"     = join("\n", [for g, r in var.oidc_group_roles : "g, ${g}, ${r}"])
+        scopes           = "[groups]"
       }
     }
 
@@ -63,6 +70,18 @@ locals {
 
     server = {
       resources = local.small
+      # CA extra no trust store do Go (SSL_CERT_DIR soma diretórios ao /etc/ssl/certs). O
+      # rootCA do oidc.config vale para o login, mas a validação da sessão (3.6) cria outro
+      # cliente HTTP que só usa o trust store do sistema. O ConfigMap vem da stack config.
+      env = var.extra_ca_configmap == null ? [] : [
+        { name = "SSL_CERT_DIR", value = "/etc/ssl/certs:/app/extra-ca" },
+      ]
+      volumes = var.extra_ca_configmap == null ? [] : [
+        { name = "extra-ca", configMap = { name = var.extra_ca_configmap, optional = true } },
+      ]
+      volumeMounts = var.extra_ca_configmap == null ? [] : [
+        { name = "extra-ca", mountPath = "/app/extra-ca", readOnly = true },
+      ]
     }
 
     repoServer = {
@@ -156,4 +175,39 @@ resource "helm_release" "root_app" {
   })]
 
   depends_on = [helm_release.argocd]
+}
+
+# Saída do argocd-server para o proxy do Envoy (HTTPS do Keycloak, via rewrite do CoreDNS).
+resource "kubernetes_network_policy_v1" "server_to_gateway" {
+  count = var.gateway_egress == null ? 0 : 1
+
+  metadata {
+    name      = "allow-server-to-gateway"
+    namespace = var.namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "app.kubernetes.io/name" = "argocd-server" }
+    }
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = var.gateway_egress.namespace }
+        }
+        pod_selector {
+          match_labels = {
+            "app.kubernetes.io/component"  = "proxy"
+            "app.kubernetes.io/managed-by" = "envoy-gateway"
+          }
+        }
+      }
+      ports {
+        port     = tostring(var.gateway_egress.port)
+        protocol = "TCP"
+      }
+    }
+  }
 }

@@ -1,0 +1,2 @@
+# Só para lint/renderização local (scripts/lint/static.sh); no cluster vem do versions.lock.yaml via app-of-apps.
+image: ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie@sha256:46ba69bb6b160e48bb5faaffa172d3025200e65737cf5c9196750206eaa4be1b

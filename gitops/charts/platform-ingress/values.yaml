@@ -26,6 +26,8 @@ envoyProxy:
     limits: { cpu: 100m, memory: 64Mi }
   service:
     # Dev (Kind): NodePort fixo, mapeado para 127.0.0.1:80/443 do host pelo módulo kind-cluster.
+    # Nome fixo do Service do proxy: os pods chegam a *.baseDomain por ele (rewrite do CoreDNS).
+    name: lakehouse-gateway
     type: NodePort
     nodePorts: { http: 30080, https: 30443 }
     # O Kind só expõe a porta do host no control-plane; com "Local" (padrão do Envoy Gateway)
@@ -36,6 +38,8 @@ envoyProxy:
 
 # Serviços publicados no Gateway. Cada rota gera o HTTPRoute e as NetworkPolicies
 # de saída (proxy -> backend) e de entrada (no namespace do backend).
+# ownRoute: true -> o HTTPRoute vem no chart do próprio componente (sobe numa wave posterior;
+# um HTTPRoute sem o Service ainda criado fica Degraded e travaria as waves do app-of-apps).
 routes:
   - name: argocd
     host: argocd
@@ -43,5 +47,21 @@ routes:
     service: argocd-server
     port: 80
     targetPort: 8080
+    podSelector:
+      app.kubernetes.io/name: argocd-server
+  - name: keycloak
+    host: keycloak
+    namespace: keycloak
+    service: keycloak
+    ownRoute: true
+    port: 80
+    targetPort: 8080
+    podSelector:
+      app.kubernetes.io/name: keycloak
+
+# Pods que chegam ao Gateway por dentro do cluster (URL pública via rewrite do CoreDNS), na
+# porta HTTPS do proxy. Ex.: argocd-server validando o emissor OIDC do Keycloak.
+internalClients:
+  - namespace: argocd
     podSelector:
       app.kubernetes.io/name: argocd-server

@@ -1,0 +1,31 @@
+# Imagem do PostgreSQL (ghcr.io/cloudnative-pg/postgresql): preenchida pelo app-of-apps a partir
+# do versions.lock.yaml (componente postgresql).
+image: ""
+
+cluster:
+  name: lakehouse-pg
+  instances: 1
+  storage:
+    size: 2Gi
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { cpu: "1", memory: 768Mi }
+  parameters:
+    max_connections: "100"
+    shared_buffers: 128MB
+
+# Um banco por serviço; o role tem o mesmo nome e a senha vem do Secret role-<nome>
+# (ExternalSecret do chart platform-secrets). `clients` são os namespaces liberados na 5432.
+databases:
+  - name: keycloak
+    clients: [keycloak]
+  - name: polaris
+    clients: [polaris]
+  - name: superset
+    clients: [superset]
+
+# Operador CNPG (instance manager na porta 8000).
+operator:
+  namespace: cnpg-system
+  podLabels:
+    app.kubernetes.io/name: cloudnative-pg

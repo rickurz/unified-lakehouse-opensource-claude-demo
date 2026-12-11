@@ -1,0 +1,50 @@
+# SeaweedFS (só Dev): object storage S3 do lakehouse no Kind. A imagem vem do versions.lock.yaml
+# via app-of-apps. Modo allInOne (master + volume + filer + S3 num pod) para caber no perfil min.
+global:
+  seaweedfs:
+    # Só o modo distribuído usa a ClusterRole (pods rw); no allInOne não há o que dar.
+    createClusterRole: false
+
+master: { enabled: false }
+volume: { enabled: false }
+filer: { enabled: false }
+sftp: { enabled: false }
+
+# As NetworkPolicies do chart só repetiriam o same-namespace do k8s-base; a entrada do
+# Polaris (F3) entra aqui em networkPolicy.extraIngress.
+networkPolicy:
+  enabled: false
+
+allInOne:
+  enabled: true
+  s3:
+    enabled: true
+    # Sem identidade anônima: requisição sem assinatura recebe 403 (cenário 6).
+    enableAuth: true
+    # Identidades (-s3.config) vindas do OpenBao pelo ExternalSecret seaweedfs-s3-config.
+    existingConfigSecret: seaweedfs-s3-config
+    createBuckets:
+      - name: lakehouse-dev
+        versioning: Enabled
+    createBucketsHook:
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { cpu: 500m, memory: 256Mi }
+  data:
+    type: persistentVolumeClaim
+    size: 5Gi
+  podSecurityContext:
+    enabled: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containerSecurityContext:
+    enabled: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }

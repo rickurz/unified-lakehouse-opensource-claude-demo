@@ -66,7 +66,8 @@ down: ## Destrói o cluster e os dados locais, sem volumes órfãos
 
 .PHONY: credentials
 credentials: ## Mostra as credenciais de demonstração geradas no bootstrap (OpenBao)
-	$(call not_implemented,F2)
+	$(require_dev)
+	scripts/cluster/credentials.sh
 
 .PHONY: reset-data
 reset-data: ## Recria só os dados de demonstração
