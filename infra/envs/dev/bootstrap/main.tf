@@ -141,6 +141,8 @@ module "argocd" {
 
   # SSO pelo Keycloak (oidc.config escrito pela stack config); sem admin local (SEG-02).
   local_admin_enabled = false
+  # CA de Dev (assina o Keycloak) no trust store do argocd-server; o ConfigMap é da stack config.
+  extra_ca_configmap = "lakehouse-dev-ca"
   oidc_group_roles = {
     "platform-admin" = "role:admin"
     "data-eng"       = "role:readonly"

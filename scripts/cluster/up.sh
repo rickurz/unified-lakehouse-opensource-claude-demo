@@ -90,6 +90,9 @@ tofu_stack config apply -auto-approve \
   -var "base_domain=$BASE_DOMAIN" \
   -var "ca_cert_path=$CA_FILE"
 openbao_forward_stop
+# A stack config reinicia o argocd-server quando a CA de Dev entra no trust store dele.
+log "aguardando o argocd-server com a CA de Dev"
+k -n argocd rollout status deploy/argocd-server --timeout=300s >/dev/null
 
 elapsed=$(($(date +%s) - started))
 log "cluster pronto em $((elapsed / 60))m$((elapsed % 60))s"

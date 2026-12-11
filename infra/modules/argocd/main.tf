@@ -70,6 +70,18 @@ locals {
 
     server = {
       resources = local.small
+      # CA extra no trust store do Go (SSL_CERT_DIR soma diretórios ao /etc/ssl/certs). O
+      # rootCA do oidc.config vale para o login, mas a validação da sessão (3.6) cria outro
+      # cliente HTTP que só usa o trust store do sistema. O ConfigMap vem da stack config.
+      env = var.extra_ca_configmap == null ? [] : [
+        { name = "SSL_CERT_DIR", value = "/etc/ssl/certs:/app/extra-ca" },
+      ]
+      volumes = var.extra_ca_configmap == null ? [] : [
+        { name = "extra-ca", configMap = { name = var.extra_ca_configmap, optional = true } },
+      ]
+      volumeMounts = var.extra_ca_configmap == null ? [] : [
+        { name = "extra-ca", mountPath = "/app/extra-ca", readOnly = true },
+      ]
     }
 
     repoServer = {

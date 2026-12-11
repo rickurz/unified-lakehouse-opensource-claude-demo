@@ -166,3 +166,20 @@ run "rejeita_papel_desconhecido" {
 
   expect_failures = [var.oidc_group_roles]
 }
+
+run "ca_extra_no_trust_store_do_server" {
+  command = plan
+
+  variables {
+    extra_ca_configmap = "lakehouse-dev-ca"
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd.values[0]).server.env[0].value == "/etc/ssl/certs:/app/extra-ca" &&
+      yamldecode(helm_release.argocd.values[0]).server.volumes[0].configMap.name == "lakehouse-dev-ca" &&
+      yamldecode(helm_release.argocd.values[0]).server.volumes[0].configMap.optional == true
+    )
+    error_message = "O argocd-server confia na CA do ConfigMap via SSL_CERT_DIR, sem depender dele existir."
+  }
+}

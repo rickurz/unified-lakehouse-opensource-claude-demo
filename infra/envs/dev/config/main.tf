@@ -139,3 +139,38 @@ resource "kubernetes_config_map_v1_data" "argocd_oidc" {
 
   depends_on = [module.realm]
 }
+
+# CA de Dev no trust store do argocd-server (SSL_CERT_DIR, módulo argocd): a validação da
+# sessão OIDC no Argo CD 3.6 não usa o rootCA do oidc.config. Não é segredo (certificado público).
+resource "kubernetes_config_map_v1" "argocd_extra_ca" {
+  metadata {
+    name      = "lakehouse-dev-ca"
+    namespace = "argocd"
+    labels    = { "app.kubernetes.io/part-of" = "argocd" }
+  }
+
+  data = {
+    "lakehouse-dev-ca.crt" = file(var.ca_cert_path)
+  }
+}
+
+# O Go carrega o trust store uma vez por processo: a anotação com o hash da CA reinicia o
+# argocd-server quando a CA muda (e na primeira vez, quando o ConfigMap passa a existir).
+resource "kubernetes_annotations" "argocd_server_ca" {
+  api_version = "apps/v1"
+  kind        = "Deployment"
+
+  metadata {
+    name      = "argocd-server"
+    namespace = "argocd"
+  }
+
+  template_annotations = {
+    "lakehouse.dev/extra-ca-sha256" = sha256(file(var.ca_cert_path))
+  }
+
+  force         = true
+  field_manager = "opentofu-config"
+
+  depends_on = [kubernetes_config_map_v1.argocd_extra_ca, kubernetes_config_map_v1_data.argocd_oidc]
+}
