@@ -38,9 +38,9 @@ login() {
   # A senha vai por arquivo (--data-urlencode name@arquivo), fora da linha de comando.
   (umask 077 && printf '%s' "$password" >"$work/pw")
   local final
-  final="$(c -L -D "$work/h2" -o "$work/last.html" -w '%{http_code} %{url_effective}' -c "$jar" -b "$jar" \
+  final="$(c -v -L -D "$work/h2" -o "$work/last.html" -w '%{http_code} %{url_effective}' -c "$jar" -b "$jar" \
     --data-urlencode "username=$user" --data-urlencode "password@$work/pw" \
-    --data-urlencode "credentialId=" "$action")" || fail "POST do login de $user falhou"
+    --data-urlencode "credentialId=" "$action" 2>"$work/v2")" || fail "POST do login de $user falhou"
   rm -f "$work/pw"
   grep -q -e 'argocd.token' "$jar" || {
     diagnose "$final" "$jar"
@@ -61,6 +61,10 @@ diagnose() {
     tr -d '\r' <"$h" | grep -i -e '^set-cookie:' -e '^HTTP/' -e '^location:' |
       sed -e 's/^\([Ss]et-[Cc]ookie: *[^=]*\)=[^;]*/\1=<redacted>/' -e 's/?.*//' >&2 || true
   done
+  # Pedido do POST (curl -v, só no arquivo): método/caminho e nomes dos cookies enviados.
+  echo "--- POST enviado (nomes dos cookies, sem valores)" >&2
+  tr -d '\r' <"$work/v2" | grep -i -e '^> POST' -e '^> cookie:' -e '^> host:' -e '^\* Connected' |
+    sed -e 's/?.*//' -e '/^> [Cc]ookie:/{s/=[^;]*/=<redacted>/g}' >&2 || true
   echo "--- cookie jar (domínio, path, secure, nome)" >&2
   awk -F '\t' 'NF >= 7 {print $1, $3, $4, $6}' "$jar" >&2 || true
   sed -e 's/<[^>]*>/ /g' "$work/last.html" | tr -s ' \n' ' ' |
