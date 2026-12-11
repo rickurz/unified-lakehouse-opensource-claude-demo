@@ -54,4 +54,4 @@ Exceções aceitas:
 Pendências:
 - ServiceMonitors do Argo CD, cert-manager e Envoy Gateway chegam com o Prometheus (F5).
 - Restringir o egress do repo-server aos FQDNs (CiliumNetworkPolicy `toFQDNs`) e a entrada do webhook à entidade `kube-apiserver` (CiliumNetworkPolicy `fromEntities`) no hardening (F9).
-- Fixar o chart OCI do Envoy Gateway por digest e desligar o login admin do Argo CD depois do OIDC (F2).
+- Desligar o login admin do Argo CD depois do OIDC (feito na F2). Fixar o chart OCI do Envoy Gateway por digest: reagendado para a F9 (ADR 0003, Consequências).
