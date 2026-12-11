@@ -33,7 +33,10 @@ login() {
   action="$(sed -n 's/.*id="kc-form-login"[^>]*action="\([^"]*\)".*/\1/p' <<<"$page" | head -n 1)"
   [ -n "$action" ] || action="$(grep -o -e 'action="[^"]*login-actions/authenticate[^"]*"' <<<"$page" | head -n 1 | sed -e 's/^action="//' -e 's/"$//')"
   [ -n "$action" ] || fail "formulário de login do Keycloak não encontrado"
-  action="${action//&amp;/&}"
+  # sed, não ${action//&amp;/&}: no bash >= 5.2 (patsub_replacement) o & da substituição é o
+  # texto casado, e a URL ficava com "&amp;client_id=..." (Keycloak: invalid_code).
+  # shellcheck disable=SC2001
+  action="$(sed -e 's/&amp;/\&/g' <<<"$action")"
 
   # A senha vai por arquivo (--data-urlencode name@arquivo), fora da linha de comando.
   (umask 077 && printf '%s' "$password" >"$work/pw")
