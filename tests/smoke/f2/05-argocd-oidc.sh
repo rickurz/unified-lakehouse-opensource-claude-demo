@@ -37,11 +37,30 @@ login() {
 
   # A senha vai por arquivo (--data-urlencode name@arquivo), fora da linha de comando.
   (umask 077 && printf '%s' "$password" >"$work/pw")
-  c -L -o /dev/null -c "$jar" -b "$jar" \
+  local final
+  final="$(c -L -o "$work/last.html" -w '%{http_code} %{url_effective}' -c "$jar" -b "$jar" \
     --data-urlencode "username=$user" --data-urlencode "password@$work/pw" \
-    --data-urlencode "credentialId=" "$action" || fail "POST do login de $user falhou"
+    --data-urlencode "credentialId=" "$action")" || fail "POST do login de $user falhou"
   rm -f "$work/pw"
-  grep -q -e 'argocd.token' "$jar" || fail "$user: o Argo CD não emitiu sessão (sem cookie argocd.token)"
+  grep -q -e 'argocd.token' "$jar" || {
+    diagnose "$final"
+    fail "$user: o Argo CD não emitiu sessão (sem cookie argocd.token)"
+  }
+}
+
+# Onde o fluxo parou, sem segredos: URL final sem query (code/state), código HTTP, mensagem de
+# erro da página e as linhas WARN/ERROR do Keycloak (eventos LOGIN_ERROR/CODE_TO_TOKEN_ERROR) e
+# do argocd-server (troca do code pelo token).
+diagnose() {
+  local code="${1%% *}" url="${1#* }"
+  echo "parou em: HTTP $code ${url%%\?*}" >&2
+  sed -e 's/<[^>]*>/ /g' "$work/last.html" | tr -s ' \n' ' ' |
+    grep -o -i -e '\(invalid\|error\|erro\|failed\|expired\|cookie\)[^.]\{0,160\}' | head -n 3 >&2 || true
+  echo "--- keycloak (WARN/ERROR)" >&2
+  k -n keycloak logs deploy/keycloak --tail=200 2>/dev/null | grep -e WARN -e ERROR | tail -n 8 | cut -c1-400 >&2 || true
+  echo "--- argocd-server (warn/error)" >&2
+  k -n argocd logs deploy/argocd-server --tail=200 2>/dev/null | grep -i -e 'level=warn' -e 'level=error' -e oidc |
+    grep -v -i -e token= -e 'code=' | tail -n 8 | cut -c1-400 >&2 || true
 }
 
 # can-i <usuário> <ação>: avalia a RBAC sobre a app keycloak do projeto lakehouse.
