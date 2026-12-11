@@ -85,7 +85,15 @@ can_i() { c -b "$work/$1.jar" "$argocd/api/v1/account/can-i/applications/$2/lake
 # platform-admin: sessão com o grupo e permissão de admin.
 login ana.admin
 info="$(c -b "$work/ana.admin.jar" "$argocd/api/v1/session/userinfo")"
-grep -q -e '"loggedIn":true' <<<"$info" || fail "ana.admin não ficou logada: $info"
+grep -q -e '"loggedIn":true' <<<"$info" || {
+  # Por que o argocd-server recusou a sessão: atributos do cookie (sem valor) e logs.
+  echo "--- cookies do Argo CD no jar (domínio, path, secure, nome)" >&2
+  awk -F '\t' 'NF >= 7 && $1 ~ /argocd/ {print $1, $3, $4, $6, length($7) " bytes"}' "$work/ana.admin.jar" >&2 || true
+  echo "--- argocd-server" >&2
+  k -n argocd logs deploy/argocd-server --tail=60 2>/dev/null | grep -v -i -e 'token=' -e 'code=' -e webhook |
+    tail -n 15 | cut -c1-400 >&2 || true
+  fail "ana.admin não ficou logada: $info"
+}
 grep -q -e '"platform-admin"' <<<"$info" || fail "o token não trouxe o grupo platform-admin: $info"
 grep -q -e '"yes"' <<<"$(can_i ana.admin sync)" || fail "platform-admin deveria poder sincronizar apps"
 apps="$(c -b "$work/ana.admin.jar" "$argocd/api/v1/applications")"
