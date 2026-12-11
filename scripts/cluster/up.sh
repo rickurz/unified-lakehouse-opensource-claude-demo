@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# make up: cria o Kind, aplica as stacks cluster e bootstrap, espera o Argo CD e roda o smoke.
+# make up: cria o Kind, aplica as stacks cluster, bootstrap, secrets e config, espera o Argo CD e roda o smoke.
 # Variáveis: PROFILE (min|full), GIT_REPO_URL e GIT_REVISION (padrão: origin e HEAD publicado).
 set -euo pipefail
 
@@ -11,7 +11,9 @@ started=$(date +%s)
 
 command -v docker >/dev/null || die "Docker não encontrado."
 docker info >/dev/null 2>&1 || die "O daemon do Docker não está rodando."
-for t in tofu kubectl kind; do
+# O emissor OIDC (KC_HOSTNAME, em gitops/) é a URL pública sem porta: o SSO só funciona na 443.
+[ "$HTTPS_PORT" = "443" ] || log "aviso: HTTPS_PORT=$HTTPS_PORT; o login OIDC (Keycloak) exige a porta 443 no host."
+for t in tofu kubectl kind curl; do
   command -v "$t" >/dev/null || die "$t não encontrado: rode 'make tools' (mise)."
 done
 
@@ -65,10 +67,29 @@ tofu_stack bootstrap apply -auto-approve \
 log "aguardando nós Ready"
 k wait --for=condition=Ready nodes --all --timeout=300s >/dev/null
 
+# Segredos antes das apps de dados: o Keycloak e o Postgres só sobem depois que os
+# ExternalSecrets encontram as senhas no OpenBao (ADR 0003).
+trap openbao_forward_stop EXIT
+openbao_forward_start
+log "stack secrets: OpenBao (KV, Kubernetes auth, policies) e credenciais geradas"
+tofu_stack secrets apply -auto-approve \
+  -var "kubeconfig_path=$KUBECONFIG_FILE" \
+  -var "kube_context=$KUBE_CONTEXT" \
+  -var "openbao_addr=$OPENBAO_ADDR"
+
 "$ROOT/scripts/cluster/wait-argocd.sh"
 
-# CA de Dev para clientes no host (curl, navegador).
+# CA de Dev para clientes no host (curl, navegador, provider do Keycloak).
 k -n cert-manager get secret lakehouse-dev-ca -o jsonpath='{.data.ca\.crt}' | base64 -d >"$CA_FILE"
+
+log "stack config: realm lakehouse, grupos, clients OIDC, usuários de demonstração e SSO do Argo CD"
+tofu_stack config apply -auto-approve \
+  -var "kubeconfig_path=$KUBECONFIG_FILE" \
+  -var "kube_context=$KUBE_CONTEXT" \
+  -var "openbao_addr=$OPENBAO_ADDR" \
+  -var "base_domain=$BASE_DOMAIN" \
+  -var "ca_cert_path=$CA_FILE"
+openbao_forward_stop
 
 elapsed=$(($(date +%s) - started))
 log "cluster pronto em $((elapsed / 60))m$((elapsed % 60))s"
@@ -78,8 +99,9 @@ printf '%s\n' "$elapsed" >"$WORK_DIR/up-seconds"
 
 cat <<EOF
 
-Argo CD:   $(service_url argocd)
+Argo CD:   $(service_url argocd) (login pelo Keycloak)
+Keycloak:  $(service_url keycloak)/realms/lakehouse/account
 CA de Dev: $CA_FILE (confie nela no navegador ou use curl --cacert)
 kubectl:   kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT get pods -A
-Usuário admin do Argo CD: senha inicial no Secret argocd-initial-admin-secret (OIDC chega na F2).
+Usuários e senhas de demonstração: make credentials
 EOF

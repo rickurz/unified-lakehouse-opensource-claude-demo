@@ -12,8 +12,10 @@ enabled:
   envoy-gateway: true
   platform-ingress: true # CA de Dev, Gateway e rotas (chart próprio)
   argo-cd: true
+  platform-secrets: true # SecretStores e ExternalSecrets (chart próprio)
   seaweedfs: true
   cloudnative-pg: true
+  postgres: true # Cluster CNPG e bancos (chart próprio)
   keycloak: true
   openbao: true
   external-secrets: true

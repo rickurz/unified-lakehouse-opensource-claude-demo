@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# F2 (aceite, SEG-01/SEG-02): login OIDC no Argo CD pelo Keycloak, com RBAC pelo grupo do token.
+# Faz o fluxo authorization code como um navegador (curl com cookies): Argo CD -> Keycloak ->
+# formulário de login -> callback do Argo CD. platform-admin vira admin; analyst-vendas entra
+# mas não enxerga nada. O admin local do Argo CD está desligado.
+# shellcheck source=tests/smoke/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+
+[ -s "$CA_FILE" ] || fail "CA de Dev não exportada em $CA_FILE"
+argocd="$(url_for argocd)"
+tsv="$("$ROOT/scripts/cluster/credentials.sh" --tsv)" || fail "não consegui ler as credenciais"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+c() { curl -sS --cacert "$CA_FILE" --max-time 20 "$@"; }
+
+# Login completo; deixa o cookie argocd.token em $work/<usuário>.jar.
+login() {
+  local user="$1" password jar page action
+  password="$(awk -F '\t' -v u="$user" '$1 == u {print $3}' <<<"$tsv")"
+  [ -n "$password" ] || fail "sem senha para $user"
+  jar="$work/$user.jar"
+
+  # O Argo CD lê o oidc.config sem reiniciar: espera o redirecionamento para o Keycloak.
+  local i
+  for i in $(seq 1 30); do
+    page="$(c -L -c "$jar" -b "$jar" "$argocd/auth/login?return_url=$argocd/applications")" || page=""
+    grep -q -e 'kc-form-login' <<<"$page" && break
+    [ "$i" -lt 30 ] || fail "o Argo CD não redirecionou para o formulário do Keycloak"
+    sleep 5
+  done
+
+  action="$(sed -n 's/.*id="kc-form-login"[^>]*action="\([^"]*\)".*/\1/p' <<<"$page" | head -n 1)"
+  [ -n "$action" ] || action="$(grep -o -e 'action="[^"]*login-actions/authenticate[^"]*"' <<<"$page" | head -n 1 | sed -e 's/^action="//' -e 's/"$//')"
+  [ -n "$action" ] || fail "formulário de login do Keycloak não encontrado"
+  action="${action//&amp;/&}"
+
+  # A senha vai por arquivo (--data-urlencode name@arquivo), fora da linha de comando.
+  (umask 077 && printf '%s' "$password" >"$work/pw")
+  c -L -o /dev/null -c "$jar" -b "$jar" \
+    --data-urlencode "username=$user" --data-urlencode "password@$work/pw" \
+    --data-urlencode "credentialId=" "$action" || fail "POST do login de $user falhou"
+  rm -f "$work/pw"
+  grep -q -e 'argocd.token' "$jar" || fail "$user: o Argo CD não emitiu sessão (sem cookie argocd.token)"
+}
+
+# can-i <usuário> <ação>: avalia a RBAC sobre a app keycloak do projeto lakehouse.
+can_i() { c -b "$work/$1.jar" "$argocd/api/v1/account/can-i/applications/$2/lakehouse/keycloak"; }
+
+# platform-admin: sessão com o grupo e permissão de admin.
+login ana.admin
+info="$(c -b "$work/ana.admin.jar" "$argocd/api/v1/session/userinfo")"
+grep -q -e '"loggedIn":true' <<<"$info" || fail "ana.admin não ficou logada: $info"
+grep -q -e '"platform-admin"' <<<"$info" || fail "o token não trouxe o grupo platform-admin: $info"
+grep -q -e '"yes"' <<<"$(can_i ana.admin sync)" || fail "platform-admin deveria poder sincronizar apps"
+apps="$(c -b "$work/ana.admin.jar" "$argocd/api/v1/applications")"
+grep -q -e '"name":"keycloak"' <<<"$apps" || fail "platform-admin deveria ver as Applications"
+
+# data-eng: somente leitura.
+login eduardo.eng
+grep -q -e '"yes"' <<<"$(can_i eduardo.eng get)" || fail "data-eng deveria ter leitura"
+grep -q -e '"no"' <<<"$(can_i eduardo.eng sync)" || fail "data-eng não deveria sincronizar"
+
+# analyst-vendas: autentica, mas sem nenhum acesso no Argo CD (policy.default vazio).
+login alice.analista
+grep -q -e '"no"' <<<"$(can_i alice.analista get)" || fail "analyst-vendas não deveria ver apps"
+
+# Sem usuário local admin (SEG-02).
+[ "$(k -n argocd get cm argocd-cm -o jsonpath='{.data.admin\.enabled}')" = "false" ] ||
+  fail "o admin local do Argo CD deveria estar desligado"
+
+echo "OIDC pelo Keycloak ok: platform-admin admin, data-eng leitura, analyst-vendas sem acesso; admin local desligado"

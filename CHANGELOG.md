@@ -14,6 +14,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - F1: Envoy Gateway v1.10.1 e chart `platform-ingress`: Argo CD em `https://argocd.lakehouse.localtest.me` [SEG-13, SEG-14].
 - F1: `make up`, `make down`, `make smoke`, testes de integração em `tests/smoke/f1/` e `gate-min` subindo o perfil `min` [RNF-11].
 - F1: ADR 0002 (base do cluster e layout GitOps).
+- F2: OpenBao 2.7.3 (modo dev) e External Secrets 2.15.0 na stack `bootstrap`; stack `secrets` com KV v2, Kubernetes auth, uma policy por namespace e todas as credenciais geradas; chart `platform-secrets` com um `SecretStore` por namespace [SEG-03, SEG-11].
+- F2: PostgreSQL 17.12 com CloudNativePG 1.30.2 (chart `postgres`: bancos e roles de Polaris, Keycloak e Superset, sem superusuário) e SeaweedFS 4.57 (`allInOne`, bucket `lakehouse-dev` versionado, só o Polaris tem chave) com módulo `seaweedfs-storage` na interface do S3 de Prod [cenário 6].
+- F2: Keycloak 26.8.2 (chart próprio, imagem oficial) e stack `config`: realm `lakehouse`, grupos `analyst-vendas`, `steward`, `data-eng` e `platform-admin`, claim `groups`, client `argocd`, usuários de demonstração e eventos de auditoria [SEG-01, SEG-17].
+- F2: login OIDC no Argo CD com RBAC por grupo e admin local desligado; rewrite do CoreDNS para a URL pública do Gateway dentro do cluster [SEG-02].
+- F2: `make credentials` e testes de integração em `tests/smoke/f2/` (External Secrets e isolamento entre namespaces, credenciais fora do Git, Postgres, upload/download no bucket, login OIDC por papel).
+- F2: ADR 0003 (identidade, segredos e dados base no Kind).
 
 ### Alterado
+- F2: `make up` aplica `cluster` → `bootstrap` → `secrets` → `config`; o diagnóstico do `gate-min` não coleta logs do OpenBao (modo dev imprime o token raiz).
 - F1: perfis usam a chave `enabled` (antes `components`); `guard-commands.sh` resolve variáveis em cadeia, recusa nomes de comando não literais e exige todas as ocorrências de `--context` no Kind.

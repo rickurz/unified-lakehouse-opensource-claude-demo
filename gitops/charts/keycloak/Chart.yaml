@@ -1,0 +1,7 @@
+apiVersion: v2
+name: keycloak
+description: >-
+  Keycloak (imagem oficial quay.io/keycloak/keycloak) como IdP único da plataforma (SEG-01). O projeto
+  não publica chart Helm do servidor (ADR 0003). Realm, grupos, clients e usuários vêm da stack config.
+type: application
+version: 0.1.0

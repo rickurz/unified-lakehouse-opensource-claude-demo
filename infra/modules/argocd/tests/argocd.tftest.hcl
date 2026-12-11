@@ -127,3 +127,42 @@ run "chart_repos_sem_curinga" {
 
   expect_failures = [var.chart_repos]
 }
+
+run "rbac_por_grupo_sem_acesso_padrao" {
+  command = plan
+
+  variables {
+    local_admin_enabled = false
+    oidc_group_roles    = { platform-admin = "role:admin", data-eng = "role:readonly" }
+    gateway_egress      = { namespace = "envoy-gateway-system", port = 10443 }
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd.values[0]).configs.rbac["policy.default"] == "" &&
+      yamldecode(helm_release.argocd.values[0]).configs.rbac.scopes == "[groups]" &&
+      strcontains(yamldecode(helm_release.argocd.values[0]).configs.rbac["policy.csv"], "g, platform-admin, role:admin")
+    )
+    error_message = "Grupos fora do mapa não podem ter acesso; platform-admin vira role:admin."
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.argocd.values[0]).configs.cm["admin.enabled"] == false
+    error_message = "Com SSO, o admin local fica desligado (SEG-02)."
+  }
+
+  assert {
+    condition     = kubernetes_network_policy_v1.server_to_gateway[0].spec[0].egress[0].ports[0].port == "10443"
+    error_message = "O argocd-server precisa sair para o proxy do Gateway (emissor OIDC)."
+  }
+}
+
+run "rejeita_papel_desconhecido" {
+  command = plan
+
+  variables {
+    oidc_group_roles = { analyst-vendas = "role:superuser" }
+  }
+
+  expect_failures = [var.oidc_group_roles]
+}

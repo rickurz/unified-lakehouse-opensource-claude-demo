@@ -1,7 +1,8 @@
 {{- if not .Values.git.repoURL }}{{ fail "git.repoURL é obrigatório (vem da Application raiz)" }}{{ end }}
 {{- if not .Values.git.revision }}{{ fail "git.revision é obrigatório (vem da Application raiz)" }}{{ end }}
 {{- range $name, $app := .Values.catalog }}
-{{- if index $.Values.enabled $name }}
+{{- /* Ligada pelo perfil e, se o catálogo restringir (envs), só nos ambientes listados. */}}
+{{- if and (index $.Values.enabled $name) (or (not $app.envs) (has $.Values.env $app.envs)) }}
 {{- $lockValues := dict }}
 {{- if $app.lockComponent }}
 {{-   $component := index $.Values.components $app.lockComponent }}

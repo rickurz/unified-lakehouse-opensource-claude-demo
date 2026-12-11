@@ -1,0 +1,97 @@
+{{- if not .Values.image }}{{ fail "image é obrigatório (vem do versions.lock.yaml via app-of-apps)" }}{{ end }}
+{{- if not (contains "@sha256:" .Values.image) }}{{ fail "image precisa de digest (@sha256:...)" }}{{ end }}
+{{- if not (hasPrefix "https://" .Values.hostname) }}{{ fail "hostname precisa ser uma URL https" }}{{ end }}
+{{- if not .Values.database.host }}{{ fail "database.host é obrigatório" }}{{ end }}
+{{- if not (has .Values.cache (list "local" "ispn")) }}{{ fail "cache deve ser local ou ispn" }}{{ end }}
+{{- if and (eq .Values.cache "local") (gt (int .Values.replicas) 1) }}{{ fail "cache local só com 1 réplica" }}{{ end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keycloak.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  strategy:
+    type: {{ .Values.strategy }}
+  selector:
+    matchLabels:
+      {{- include "keycloak.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "keycloak.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: {{ .Values.image | quote }}
+          # Sem --optimized: o build (banco postgres, health) roda na subida, sem imagem própria.
+          args: ["start"]
+          env:
+            - name: KC_HOSTNAME
+              value: {{ .Values.hostname | quote }}
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_METRICS_ENABLED
+              value: "true"
+            - name: KC_CACHE
+              value: {{ .Values.cache | quote }}
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: KC_DB_URL_PORT
+              value: {{ .Values.database.port | quote }}
+            - name: KC_DB_URL_DATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: KC_DB_USERNAME
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.database.secretName }}, key: username }
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.database.secretName }}, key: password }
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.adminSecretName }}, key: username }
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.adminSecretName }}, key: password }
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          startupProbe:
+            httpGet: { path: /health/started, port: management }
+            periodSeconds: {{ .Values.startupProbe.periodSeconds }}
+            failureThreshold: {{ .Values.startupProbe.failureThreshold }}
+          readinessProbe:
+            httpGet: { path: /health/ready, port: management }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health/live, port: management }
+            periodSeconds: 15
+            failureThreshold: 4
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            # Exceção (ADR 0003): o build do Quarkus na subida grava em /opt/keycloak.
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]

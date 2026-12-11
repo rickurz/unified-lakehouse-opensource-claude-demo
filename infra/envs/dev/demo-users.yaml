@@ -1,0 +1,26 @@
+# Usuários de demonstração do realm lakehouse (PRD, Premissas: admin, engenheiro, analista, steward).
+# Pessoas fictícias. As senhas não ficam aqui: a stack secrets gera cada uma e guarda no OpenBao
+# (lakehouse/demo/users/<username>); a stack config cria o usuário no Keycloak com essa senha;
+# `make credentials` mostra as senhas.
+# Fonte única lida pelas duas stacks (yamldecode).
+users:
+  ana.admin:
+    firstName: Ana
+    lastName: Admin
+    email: ana.admin@lakehouse.example
+    group: platform-admin
+  eduardo.eng:
+    firstName: Eduardo
+    lastName: Engenheiro
+    email: eduardo.eng@lakehouse.example
+    group: data-eng
+  alice.analista:
+    firstName: Alice
+    lastName: Analista
+    email: alice.analista@lakehouse.example
+    group: analyst-vendas
+  sergio.steward:
+    firstName: Sérgio
+    lastName: Steward
+    email: sergio.steward@lakehouse.example
+    group: steward

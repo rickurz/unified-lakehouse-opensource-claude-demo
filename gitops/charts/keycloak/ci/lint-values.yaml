@@ -1,0 +1,7 @@
+# Só para lint/renderização local (scripts/lint/static.sh); no cluster vem do versions.lock.yaml via app-of-apps.
+image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+hostname: https://keycloak.lakehouse.localtest.me
+database:
+  host: lakehouse-pg-rw.postgres.svc.cluster.local
+  egressTo:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: postgres } }

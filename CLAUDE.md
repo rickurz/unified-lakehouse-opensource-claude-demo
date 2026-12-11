@@ -42,7 +42,7 @@ Invariantes que atravessam vários componentes:
 0. `infra/envs/<env>/cluster` (OpenTofu): Kind em Dev; VPC/EKS/S3/RDS/KMS/IAM em Prod.
 1. `.../bootstrap` (OpenTofu): Cilium, cert-manager, OpenBao, External Secrets, Argo CD e o app-of-apps.
 2. App-of-apps (`gitops/apps/`, chart Helm) gera uma Application por componente ligado em `gitops/profiles/{min,full}.yaml` (chave `enabled`), com chart e imagens de `versions.lock.yaml` (chave `components`): uma única fonte de versões para OpenTofu e Argo CD. Values em `gitops/values/{base,dev,prod}/<componente>.yaml`. O Argo CD sincroniza o **commit publicado** no GitHub (ADR 0002): mudanças em `gitops/` exigem push antes do `make up`.
-3. `.../config` (OpenTofu): realm, clients e grupos do Keycloak; políticas do OpenBao.
+3. `.../secrets` e `.../config` (OpenTofu, ADR 0003): `secrets` configura o OpenBao (KV, Kubernetes auth, uma policy por namespace) e gera as credenciais; `config` cria realm, clients, grupos e usuários de demonstração no Keycloak e o SSO do Argo CD.
 4. Catálogo Polaris: jobs idempotentes (chart `polaris-bootstrap`) aplicam `governance/polaris/*.yaml` via API de management.
 
 Uma stack por camada, cada uma com state próprio (Dev: `infra/envs/dev/.state/`, fora do Git; state criptografado com `encryption {}`).

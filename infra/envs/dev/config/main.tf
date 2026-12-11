@@ -1,0 +1,141 @@
+# Camada 3b (Dev): configuração lógica do Keycloak (realm, grupos, clients, usuários de demonstração)
+# e o SSO do Argo CD. Roda depois que o Keycloak (app do Argo CD) fica Healthy; as senhas vêm do
+# OpenBao, escritas pela stack secrets (ADR 0003).
+
+terraform {
+  required_version = "~> 1.12"
+
+  required_providers {
+    keycloak = {
+      source  = "keycloak/keycloak"
+      version = "~> 5.11"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.6"
+    }
+    vault = {
+      source  = "hashicorp/vault"
+      version = "~> 5.14"
+    }
+  }
+
+  backend "local" {
+    path = "../.state/config.tfstate"
+  }
+
+  encryption {
+    key_provider "pbkdf2" "dev" {
+      passphrase = var.state_passphrase
+    }
+    method "aes_gcm" "dev" {
+      keys = key_provider.pbkdf2.dev
+    }
+    state {
+      method   = method.aes_gcm.dev
+      enforced = true
+    }
+    plan {
+      method   = method.aes_gcm.dev
+      enforced = true
+    }
+  }
+}
+
+provider "kubernetes" {
+  config_path    = var.kubeconfig_path
+  config_context = var.kube_context
+}
+
+data "kubernetes_secret_v1" "openbao_root" {
+  metadata {
+    name      = "openbao-root-token"
+    namespace = "openbao"
+  }
+}
+
+provider "vault" {
+  address          = var.openbao_addr
+  token            = data.kubernetes_secret_v1.openbao_root.data["token"]
+  skip_child_token = true
+}
+
+locals {
+  kv_mount   = "lakehouse"
+  demo_users = yamldecode(file("${path.root}/../demo-users.yaml")).users
+  keycloak   = "https://keycloak.${var.base_domain}"
+  argocd     = "https://argocd.${var.base_domain}"
+  issuer     = "${local.keycloak}/realms/${module.realm.realm}"
+}
+
+# Credencial do admin só na configuração do provider: efêmera, não vai para o state.
+ephemeral "vault_kv_secret_v2" "keycloak_admin" {
+  mount = local.kv_mount
+  name  = "keycloak/admin"
+}
+
+# Os valores abaixo viram atributos de recursos do Keycloak (senha inicial, client secret) e ficam
+# no state criptografado de qualquer forma; o recurso efêmero não serve para isso.
+data "vault_kv_secret_v2" "argocd_client" {
+  mount = local.kv_mount
+  name  = "argocd/oidc"
+}
+
+data "vault_kv_secret_v2" "demo_user" {
+  for_each = local.demo_users
+
+  mount = local.kv_mount
+  name  = "demo/users/${each.key}"
+}
+
+# Admin de bootstrap do realm master, pela URL pública (mesma CA de Dev dos navegadores).
+provider "keycloak" {
+  client_id           = "admin-cli"
+  username            = ephemeral.vault_kv_secret_v2.keycloak_admin.data["username"]
+  password            = ephemeral.vault_kv_secret_v2.keycloak_admin.data["password"]
+  url                 = local.keycloak
+  root_ca_certificate = file(var.ca_cert_path)
+}
+
+module "realm" {
+  source = "../../../modules/keycloak-realm"
+
+  groups = ["analyst-vendas", "steward", "data-eng", "platform-admin"]
+  users = {
+    for u, cfg in local.demo_users : u => merge(cfg, {
+      password = data.vault_kv_secret_v2.demo_user[u].data["password"]
+    })
+  }
+  clients = {
+    argocd = {
+      root_url      = local.argocd
+      redirect_uris = ["${local.argocd}/auth/callback"]
+      secret        = data.vault_kv_secret_v2.argocd_client.data["clientSecret"]
+    }
+  }
+}
+
+# SSO do Argo CD (SEG-02). O clientSecret fica no Secret argocd-oidc-keycloak (ExternalSecret do
+# platform-secrets); aqui vai só a referência. A RBAC por grupo está na stack bootstrap.
+resource "kubernetes_config_map_v1_data" "argocd_oidc" {
+  metadata {
+    name      = "argocd-cm"
+    namespace = "argocd"
+  }
+
+  data = {
+    "oidc.config" = yamlencode({
+      name            = "Keycloak"
+      issuer          = local.issuer
+      clientID        = "argocd"
+      clientSecret    = "$argocd-oidc-keycloak:clientSecret"
+      requestedScopes = ["openid", "profile", "email", "groups"]
+      rootCA          = file(var.ca_cert_path)
+    })
+  }
+
+  force         = true
+  field_manager = "opentofu-config"
+
+  depends_on = [module.realm]
+}

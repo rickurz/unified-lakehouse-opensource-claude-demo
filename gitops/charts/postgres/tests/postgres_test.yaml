@@ -1,0 +1,71 @@
+suite: postgres
+release:
+  name: postgres
+  namespace: postgres
+set:
+  image: ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie@sha256:46ba69bb6b160e48bb5faaffa172d3025200e65737cf5c9196750206eaa4be1b
+tests:
+  - it: um banco e um role por serviço, com senha do Secret role-<nome>
+    template: templates/cluster.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.managed.roles[1].passwordSecret.name
+          value: role-polaris
+      - equal:
+          path: spec.enableSuperuserAccess
+          value: false
+      - lengthEqual:
+          path: spec.managed.roles
+          count: 3
+
+  - it: roles sem superusuário nem createrole
+    template: templates/cluster.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.managed.roles[0].superuser
+          value: false
+      - equal:
+          path: spec.managed.roles[0].createrole
+          value: false
+
+  - it: Database com dono igual ao role
+    template: templates/cluster.yaml
+    documentIndex: 2
+    asserts:
+      - isKind:
+          of: Database
+      - equal:
+          path: spec.owner
+          value: polaris
+
+  - it: falha sem imagem ou sem digest
+    template: templates/cluster.yaml
+    set:
+      image: ghcr.io/cloudnative-pg/postgresql:17.12
+    asserts:
+      - failedTemplate:
+          errorPattern: "image precisa de digest"
+
+  - it: 5432 liberada só para os namespaces clientes
+    template: templates/network-policies.yaml
+    documentIndex: 0
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 3
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: keycloak
+
+  - it: operador alcança só a porta de status das instâncias
+    template: templates/network-policies.yaml
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: cnpg-system
+      - equal:
+          path: spec.egress[0].ports[0].port
+          value: 8000

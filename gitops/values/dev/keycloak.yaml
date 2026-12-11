@@ -1,0 +1,12 @@
+# Dev (Kind): emissor no domínio local e banco no Cluster CNPG (chart postgres).
+hostname: https://keycloak.lakehouse.localtest.me
+
+database:
+  host: lakehouse-pg-rw.postgres.svc.cluster.local
+  egressTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: postgres
+      podSelector:
+        matchLabels:
+          cnpg.io/cluster: lakehouse-pg

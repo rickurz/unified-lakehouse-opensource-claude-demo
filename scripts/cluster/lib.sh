@@ -62,3 +62,33 @@ tofu_stack() {
   fi
   return "$rc"
 }
+
+# Port-forward local para a API do OpenBao (não publicada no Gateway), usado pelas stacks
+# secrets e config e por `make credentials`. Quem chama registra o trap de EXIT que chama
+# openbao_forward_stop (a lib não sobrescreve traps do chamador).
+OPENBAO_LOCAL_PORT="${OPENBAO_LOCAL_PORT:-18200}"
+OPENBAO_ADDR="http://127.0.0.1:$OPENBAO_LOCAL_PORT"
+OPENBAO_FORWARD_PID=""
+
+openbao_forward_start() {
+  [ -z "$OPENBAO_FORWARD_PID" ] || return 0
+  k -n openbao rollout status statefulset/openbao --timeout=300s >/dev/null
+  k -n openbao port-forward svc/openbao "$OPENBAO_LOCAL_PORT:8200" >"$WORK_DIR/openbao-forward.log" 2>&1 &
+  OPENBAO_FORWARD_PID=$!
+  local i
+  for i in $(seq 1 30); do
+    if curl -fsS -o /dev/null "$OPENBAO_ADDR/v1/sys/health"; then
+      return 0
+    fi
+    sleep 1
+  done
+  die "port-forward do OpenBao não respondeu em $OPENBAO_ADDR (log: $WORK_DIR/openbao-forward.log)"
+}
+
+openbao_forward_stop() {
+  if [ -n "$OPENBAO_FORWARD_PID" ]; then
+    kill "$OPENBAO_FORWARD_PID" 2>/dev/null || true
+    wait "$OPENBAO_FORWARD_PID" 2>/dev/null || true
+    OPENBAO_FORWARD_PID=""
+  fi
+}

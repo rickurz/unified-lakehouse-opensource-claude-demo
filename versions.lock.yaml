@@ -108,12 +108,80 @@ components:
         digest: "sha256:f5b61579b758a1fbaba19e06b7d75159a3ef280a7a856d3018aa11fab34447eb"
 
   # Identidade e dados base (F2)
-  seaweedfs: { floor: "3", phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
-  cloudnative-pg: { floor: null, phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
-  postgresql: { floor: "17", phase: F2, license: PostgreSQL, pinned: false, chart: null, images: [] }
-  openbao: { floor: "2", phase: F2, license: MPL-2.0, pinned: false, chart: null, images: [] }
-  external-secrets: { floor: null, phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
-  keycloak: { floor: "26", phase: F2, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  # O piso do PRD é um mínimo: 4.x é a linha estável atual (ADR 0003).
+  seaweedfs:
+    floor: "3"
+    phase: F2
+    license: Apache-2.0
+    pinned: true
+    chart: { repo: "https://seaweedfs.github.io/seaweedfs/helm", name: seaweedfs, version: "4.57.0" }
+    images:
+      - repo: docker.io/chrislusf/seaweedfs
+        tag: "4.57"
+        digest: "sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f"
+  # Linha 1.30: a 1.31.0 saiu no dia da fixação (ADR 0003).
+  cloudnative-pg:
+    floor: null
+    phase: F2
+    license: Apache-2.0
+    pinned: true
+    chart: { repo: "https://cloudnative-pg.github.io/charts", name: cloudnative-pg, version: "0.29.2" }
+    images:
+      - repo: ghcr.io/cloudnative-pg/cloudnative-pg
+        tag: "1.30.2"
+        digest: "sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913"
+  postgresql:
+    floor: "17"
+    phase: F2
+    license: PostgreSQL
+    pinned: true
+    chart: null
+    images:
+      - repo: ghcr.io/cloudnative-pg/postgresql
+        tag: "17.12-minimal-trixie"
+        digest: "sha256:46ba69bb6b160e48bb5faaffa172d3025200e65737cf5c9196750206eaa4be1b"
+  openbao:
+    floor: "2"
+    phase: F2
+    license: MPL-2.0
+    pinned: true
+    chart: { repo: "https://openbao.github.io/openbao-helm", name: openbao, version: "0.30.8" }
+    images:
+      - repo: quay.io/openbao/openbao
+        tag: "2.7.3"
+        digest: "sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9"
+  external-secrets:
+    floor: null
+    phase: F2
+    license: Apache-2.0
+    pinned: true
+    chart: { repo: "https://charts.external-secrets.io", name: external-secrets, version: "2.15.0" }
+    images:
+      - repo: ghcr.io/external-secrets/external-secrets
+        tag: v2.15.0
+        digest: "sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31"
+  # Sem chart Helm oficial do servidor: chart próprio em gitops/charts/keycloak (ADR 0003).
+  keycloak:
+    floor: "26"
+    phase: F2
+    license: Apache-2.0
+    pinned: true
+    chart: null
+    images:
+      - repo: quay.io/keycloak/keycloak
+        tag: "26.8.2"
+        digest: "sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43"
+  # Cliente HTTP dos testes de smoke (S3 com --aws-sigv4, fluxo OIDC).
+  curl:
+    floor: null
+    phase: F2
+    license: curl
+    pinned: true
+    chart: null
+    images:
+      - repo: docker.io/curlimages/curl
+        tag: "8.24.0"
+        digest: "sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 
   # Catálogo (F3)
   iceberg: { floor: "1.11", phase: F3, license: Apache-2.0, pinned: false, chart: null, images: [] }
