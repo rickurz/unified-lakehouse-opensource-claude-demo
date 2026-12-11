@@ -23,6 +23,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Alterado
 
+- Revisão F0–F2: `guard-commands.sh` verifica comandos depois de `&`, dentro de `$(...)`, `` `...` ``, `<(...)`, `bash -c`, `eval`, `if`/`do`/`!` e de wrappers (`timeout`, `xargs`, `env`, `sudo`, `watch`, ...). Também bloqueia flags que trocam o cluster com o contexto do Kind (`kubectl --server/-s/--cluster/--user/--token`, `kubectl config set-*`, `helm --kube-apiserver`, `argocd --server` fora de `*.lakehouse.localtest.me`, `argocd --kube-context` sem `--core`) e push forçado por configuração (`remote.*.push=+...`, `mirror`, `--mirror`). Corpo de heredoc com aspas (`<<'EOF'`) é tratado como texto sem expansão. O harness dos testes passou a enviar quebras de linha escapadas, como o Claude Code faz, e os testes foram de 85 para 142 casos.
+- Revisão F0–F2: os namespaces do `platform-secrets` passam para `gitops/values/base` (argocd, keycloak) e `gitops/values/dev` (postgres, seaweedfs). Em Prod, o chart não gera mais ExternalSecrets para namespaces que só existem no Kind.
+- Revisão F0–F2: digest do chart OCI do Envoy Gateway reagendado da F2 para a F9 (ADR 0003).
+
 - `platform-ingress`: rotas com `ownRoute` ficam no chart do componente (Keycloak), para não travar as waves do app-of-apps.
 - `argocd-server` confia na CA de Dev (`SSL_CERT_DIR` + ConfigMap `lakehouse-dev-ca`) para validar sessões OIDC.
 - F2: `make up` aplica `cluster` → `bootstrap` → `secrets` → `config`; o diagnóstico do `gate-min` não coleta logs do OpenBao (modo dev imprime o token raiz).
