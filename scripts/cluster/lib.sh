@@ -72,7 +72,8 @@ OPENBAO_FORWARD_PID=""
 
 openbao_forward_start() {
   [ -z "$OPENBAO_FORWARD_PID" ] || return 0
-  k -n openbao rollout status statefulset/openbao --timeout=300s >/dev/null
+  # O chart usa updateStrategy OnDelete (sem rollout status): espera o pod ficar Ready.
+  k -n openbao wait pod/openbao-0 --for=condition=Ready --timeout=300s >/dev/null
   k -n openbao port-forward svc/openbao "$OPENBAO_LOCAL_PORT:8200" >"$WORK_DIR/openbao-forward.log" 2>&1 &
   OPENBAO_FORWARD_PID=$!
   local i
