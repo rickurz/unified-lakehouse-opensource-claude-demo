@@ -389,8 +389,9 @@ check_segments() {
     # Bloqueia quando começa dinâmico ou quando o trecho literal inicial pode virar um binário
     # vigiado; outros casos (ex.: linhas de texto dentro de strings multilinha) passam.
     # Variável só no diretório (ex.: "$S/helm.exe") é aceita: o binário continua literal.
-    # shellcheck disable=SC1003 # '\' é a barra invertida literal
+    # Em heredoc com aspas não há expansão: o nome é literal (texto, não comando montado).
     [ "$literal_only" -eq 1 ] && [[ "$first" == *[\$\`\\]* ]] && continue
+    # shellcheck disable=SC1003 # '\' é a barra invertida literal
     case "$first" in
       *'$'* | *'`'* | *'\'*)
         lead="${first%%[\$\`\\]*}"
