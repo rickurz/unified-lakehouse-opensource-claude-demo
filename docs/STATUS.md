@@ -8,7 +8,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | --- | --- | --- |
 | F0 | Repositório e tooling | concluída (PR #1, `e739cac`) |
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
-| F2 | Identidade e dados base | aceite verde (PR #3, `gate-min` em `60a3777`); aguarda merge |
+| F2 | Identidade e dados base | concluída (PR #3, `4c90c67`) |
 | F3 | Catálogo Apache Polaris | não iniciada |
 | F4 | Engines | não iniciada |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
@@ -71,7 +71,7 @@ No caminho até o verde, o `gate-min` pegou três problemas que os testes estát
 Requests somados ≈ 2 GB (revisão k8s); `make up` + smoke em ~4 min no runner padrão (meta ≤ 15 min, RNF-07). Memória dos nós e tamanho das imagens por nó ficam no resumo do job `gate-min` de cada PR.
 
 ### Pendências
-- ServiceMonitors (F5), login admin do Argo CD desligado após OIDC (F2), restrição de egress do repo-server por FQDN (F9). Ver ADR 0002.
+- ServiceMonitors (F5), login admin do Argo CD desligado após OIDC (feito na F2), restrição de egress do repo-server por FQDN (F9) e chart OCI do Envoy Gateway por digest (reagendado da F2 para a F9, ADR 0003). Ver ADR 0002.
 - F1 concluída: PR #2 mergeado em `main` (`3ea0c74`). O login admin do Argo CD foi desligado na F2.
 
 ## F2 · Identidade e dados base

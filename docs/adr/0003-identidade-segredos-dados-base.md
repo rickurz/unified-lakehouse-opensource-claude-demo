@@ -46,4 +46,5 @@ A F2 introduz SeaweedFS, CloudNativePG, OpenBao + External Secrets e Keycloak, c
   - **Admin de bootstrap do realm master permanente** e `/admin` publicado no Gateway: hostname de admin separado e master fora do Gateway em Prod; rotação do admin depois da stack `config` (F9).
   - **OpenBao em HTTP** dentro do cluster: TLS obrigatório em Prod (F9).
   - **Client secret e senhas de demo no state** (criptografado): trocar por atributos write-only quando o provider do Keycloak oferecer.
+  - **Chart OCI do Envoy Gateway só por versão** (`v1.10.1`, sem digest), previsto para a F2 no ADR 0002. A doc do Argo CD 3.6 diz que o `targetRevision` de fonte OCI aceita "tag or digest", mas não dá a sintaxe nem confirma `$values` (multi-source) com chart OCI, e a troca só se valida no `gate-min`. O risco fica nos templates do chart (RBAC e CRDs): as imagens do controlador e do proxy já são fixadas por digest pelo `versions.lock.yaml`. Saída na F9, junto com a verificação de supply chain (Cosign), testada no Kind antes de adotar.
 - F3 reaproveita: chave S3 do Polaris em `seaweedfs/s3-polaris`, banco `polaris`, rewrite do CoreDNS e o padrão de `SecretStore` por namespace.

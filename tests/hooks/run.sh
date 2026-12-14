@@ -14,6 +14,8 @@ json_escape() {
   local s="$1"
   s="${s//\\/\\\\}"
   s="${s//\"/\\\"}"
+  # Quebras de linha como \n, igual ao JSON que o Claude Code envia (comandos multilinha).
+  s="${s//$'\n'/\\n}"
   printf '%s' "$s"
 }
 
@@ -112,6 +114,81 @@ run_cases() {
   cmd allow 'node -e "x
 foo$bar = 1"'
 
+  # Bypasses apontados na revisão de segurança de F0–F2: separadores, substituições,
+  # shells e wrappers.
+  cmd block "sleep 0 & aws s3 ls"
+  cmd block "sleep 1 &aws s3 ls"
+  # shellcheck disable=SC2016
+  cmd block 'echo $(aws sts get-caller-identity)'
+  # shellcheck disable=SC2016
+  cmd block 'echo `aws sts get-caller-identity`'
+  # shellcheck disable=SC2016
+  cmd block 'diff <(kubectl get ns) a.txt'
+  # shellcheck disable=SC2016
+  cmd block 'x=$(kubectl --context prod get secrets -A)'
+  cmd block 'bash -c "kubectl --context prod delete ns x"'
+  cmd block "sh -lc 'aws s3 ls'"
+  cmd block 'eval "aws s3 ls"'
+  cmd block "timeout 5 kubectl delete ns x"
+  cmd block "watch -n 5 'kubectl get pods'"
+  cmd block "env -i kubectl delete ns x"
+  cmd block "sudo -u root aws s3 ls"
+  cmd block "find /tmp -name x | xargs rm -rf"
+  cmd block "xargs -I {} kubectl delete ns {}"
+  cmd block "if kubectl get ns; then echo ok; fi"
+  cmd block "for n in a b; do kubectl delete ns \$n; done"
+  cmd block "! kubectl delete ns x"
+  cmd block "nice -n 10 git push --force"
+  # Sem falso positivo: redirecionamentos, wrappers sem comando vigiado e substituições no Kind.
+  cmd allow "make lint 2>&1 | tail -5"
+  cmd allow "make test &> .out/test.log"
+  cmd allow "timeout 5 kubectl --context kind-lakehouse get pods"
+  cmd allow "command -v kubectl"
+  cmd allow "env | grep KUBE"
+  # shellcheck disable=SC2016
+  cmd allow 'n=$(kubectl --context kind-lakehouse get pods -o name | wc -l)'
+  cmd allow "bash -c 'kubectl --context kind-lakehouse get ns'"
+  cmd allow "bash scripts/cluster/smoke.sh"
+  # Crases e $( entre aspas simples não executam (ex.: script do sed com markdown).
+  # shellcheck disable=SC2016
+  cmd allow "sed -i 's#x#use \`\$values\` e \$(aws)#' docs/a.md"
+  # shellcheck disable=SC2016
+  cmd block 'echo "`aws s3 ls`"'
+  # Heredoc com aspas: o corpo é texto (mensagem de commit), mas "bash <<'EOF'" ainda executa.
+  # shellcheck disable=SC2016
+  cmd allow "git commit -F - <<'EOF'
+fix: verifica depois de \`&\`, dentro de \$(...) e de \`bash -c\`
+EOF"
+  cmd block "bash <<'EOF'
+aws s3 ls
+EOF"
+  # shellcheck disable=SC2016
+  cmd block 'cat <<EOF
+$(aws s3 ls)
+EOF'
+  cmd allow "kubectl --context kind-lakehouse exec -n x pod/y -- curl -s http://svc"
+  cmd allow "kubectl --context kind-lakehouse get cm config -o yaml"
+
+  # Flags que trocam o cluster mesmo com o contexto do Kind.
+  cmd block "kubectl --context kind-lakehouse --server https://prod.example.com get secrets -A"
+  cmd block "kubectl --context kind-lakehouse -s https://prod.example.com get pods"
+  cmd block "kubectl --context kind-lakehouse --cluster prod get pods"
+  cmd block "kubectl --context kind-lakehouse --token abc get pods"
+  cmd block "kubectl config set-cluster kind-lakehouse --server=https://prod --context kind-lakehouse"
+  cmd block "kubectl config use-context prod"
+  cmd allow "kubectl config current-context"
+  cmd block "helm --kube-context kind-lakehouse --kube-apiserver https://prod upgrade x ./c"
+  cmd block "argocd app list --kube-context kind-lakehouse --server prod.example.com"
+  cmd block "argocd app sync x --server argocd.lakehouse.localtest.me.evil.com"
+  cmd block "argocd app list --kube-context kind-lakehouse"
+  cmd block "argocd login prod.example.com --sso"
+  cmd allow "argocd login argocd.lakehouse.localtest.me --sso"
+  cmd allow "argocd app sync x --server https://argocd.lakehouse.localtest.me:8443 --grpc-web"
+
+  # cd - volta ao diretório anterior.
+  cmd block "cd infra/envs/dev && cd ../prod/aws && cd - && cd - && tofu apply"
+  cmd allow "cd infra/envs/prod/aws && cd ../../dev/cluster && cd - && cd - && tofu apply"
+
   # tofu
   cmd allow "tofu fmt -check -recursive"
   cmd allow "tofu validate"
@@ -139,6 +216,13 @@ foo$bar = 1"'
   cmd block "git push --force-with-lease origin x"
   cmd block "git push origin +main"
   cmd block "git -C . push --force"
+  cmd block "git -c remote.origin.push=+HEAD:refs/heads/main push origin"
+  cmd block "git config remote.origin.push +HEAD:refs/heads/main"
+  cmd block "git config remote.origin.mirror true"
+  cmd block "git push --mirror origin"
+  cmd block "git remote add --mirror=push backup https://example.com/x.git"
+  cmd allow "git config user.name 'Dev'"
+  cmd allow "git push origin HEAD:refs/heads/fix/x"
   cmd allow "git status"
 
   # rm -rf
