@@ -52,3 +52,6 @@ Thumbs.db
 
 # Ferramentas baixadas por scripts/tools (ex.: helm-unittest)
 .tools/
+
+# Gerado no build da imagem do smoke PyIceberg (uv export do uv.lock)
+tests/integration/pyiceberg/requirements.txt

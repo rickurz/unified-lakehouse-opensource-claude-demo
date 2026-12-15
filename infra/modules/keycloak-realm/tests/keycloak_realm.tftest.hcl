@@ -90,3 +90,71 @@ run "usuario_em_grupo_nao_declarado_falha" {
 
   expect_failures = [keycloak_user.this]
 }
+
+run "client_de_servico_so_client_credentials_e_audiencia" {
+  command = plan
+
+  variables {
+    groups = ["analyst-vendas", "steward", "data-eng", "platform-admin", "svc-pipeline"]
+    clients = {
+      pyiceberg = {
+        root_url      = "http://localhost:8765"
+        redirect_uris = ["http://localhost:8765/callback"]
+        secret        = uuid()
+        audiences     = ["polaris"]
+      }
+    }
+    service_clients = {
+      svc-pipeline = { secret = uuid(), group = "svc-pipeline", audiences = ["polaris"] }
+    }
+  }
+
+  assert {
+    condition = (
+      keycloak_openid_client.service["svc-pipeline"].service_accounts_enabled &&
+      !keycloak_openid_client.service["svc-pipeline"].standard_flow_enabled &&
+      !keycloak_openid_client.service["svc-pipeline"].direct_access_grants_enabled &&
+      !keycloak_openid_client.service["svc-pipeline"].full_scope_allowed
+    )
+    error_message = "Client de serviço: só client credentials, sem login de usuário (SEG-03)."
+  }
+
+  assert {
+    condition     = keycloak_openid_audience_protocol_mapper.this["svc-pipeline/polaris"].included_custom_audience == "polaris"
+    error_message = "O token do pipeline leva aud=polaris."
+  }
+
+  assert {
+    condition     = keycloak_openid_audience_protocol_mapper.this["pyiceberg/polaris"].add_to_access_token
+    error_message = "O token do usuário pelo client pyiceberg leva aud=polaris (RF-16)."
+  }
+
+  assert {
+    condition     = output.service_clients["svc-pipeline"] == "service-account-svc-pipeline"
+    error_message = "O nome do principal no Polaris é o preferred_username do service account."
+  }
+}
+
+run "client_de_servico_em_grupo_humano_falha" {
+  command = plan
+
+  variables {
+    service_clients = {
+      svc-pipeline = { secret = uuid(), group = "data-eng" }
+    }
+  }
+
+  expect_failures = [var.service_clients]
+}
+
+run "client_de_servico_com_grupo_nao_declarado_falha" {
+  command = plan
+
+  variables {
+    service_clients = {
+      svc-pipeline = { secret = uuid(), group = "svc-pipeline" }
+    }
+  }
+
+  expect_failures = [keycloak_openid_client.service]
+}

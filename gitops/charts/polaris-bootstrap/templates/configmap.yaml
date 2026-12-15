@@ -1,0 +1,20 @@
+{{- if .Values.components.governance }}
+{{- range list "catalog" "principalRoles" "principals" "catalogRoles" "assignments" }}
+{{- if not (index $.Values.governance .) }}{{ fail (printf "governance.%s é obrigatório (governance/polaris/*.yaml)" .) }}{{ end }}
+{{- end }}
+{{- if not .Values.storage.roleArn }}{{ fail "storage.roleArn é obrigatório (gitops/values/<env>/polaris-bootstrap.yaml)" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: polaris-governance
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "polaris-bootstrap.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  governance.json: |
+    {{- include "polaris-bootstrap.config" . | nindent 4 }}
+  apply_governance.py: |
+    {{- .Files.Get "files/apply_governance.py" | nindent 4 }}
+{{- end }}

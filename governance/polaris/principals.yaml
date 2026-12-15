@@ -1,0 +1,25 @@
+# Principals e principal roles do Polaris (SEG-04). Usuários e serviços se autenticam no Keycloak;
+# o Polaris mapeia o claim groups para PRINCIPAL_ROLE:<grupo> e só aceita o token se o principal
+# existir aqui com aquela role (fail-closed: mudar o grupo no Keycloak sem mudar este arquivo nega
+# o acesso). O nome do principal é o preferred_username do token.
+governance:
+  # Uma principal role por grupo do Keycloak (SEG-01) e uma por service account (svc-<nome>).
+  principalRoles:
+    - platform-admin
+    - data-eng
+    - steward
+    - analyst-vendas
+    - svc-pipeline
+    - svc-smoke
+
+  # principal -> principal roles. Os usuários de demonstração espelham infra/envs/dev/demo-users.yaml
+  # (o pytest do polaris-bootstrap confere). service-account-<client> é o service account do client
+  # de serviço no Keycloak (client credentials, SEG-03).
+  principals:
+    ana.admin: [platform-admin]
+    eduardo.eng: [data-eng]
+    sergio.steward: [steward]
+    alice.analista: [analyst-vendas]
+    service-account-svc-pipeline: [svc-pipeline]
+    # Testes de integração (make smoke, só no Kind): escreve em raw, bronze e silver, nunca em gold.
+    service-account-svc-smoke: [svc-smoke]

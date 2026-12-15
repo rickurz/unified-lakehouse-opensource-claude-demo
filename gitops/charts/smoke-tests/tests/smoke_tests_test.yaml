@@ -1,0 +1,25 @@
+suite: smoke-tests
+release:
+  name: smoke-tests
+  namespace: smoke-tests
+templates:
+  - templates/network-policies.yaml
+tests:
+  - it: os pods de teste só saem para Polaris, SeaweedFS e Gateway
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: polaris
+      - equal:
+          path: spec.policyTypes
+          value: [Egress]
+
+  - it: nenhuma regra libera saída sem seletor de pod
+    asserts:
+      - notExists:
+          path: spec.egress[0].to[0].ipBlock

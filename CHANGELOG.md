@@ -20,6 +20,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - F2: login OIDC no Argo CD com RBAC por grupo e admin local desligado; rewrite do CoreDNS para a URL pública do Gateway dentro do cluster [SEG-02].
 - F2: `make credentials` e testes de integração em `tests/smoke/f2/` (External Secrets e isolamento entre namespaces, credenciais fora do Git, Postgres, upload/download no bucket, login OIDC por papel).
 - F2: ADR 0003 (identidade, segredos e dados base no Kind).
+- F3: Apache Polaris 1.9.1 (chart oficial, metadados no Postgres, autenticação `mixed` com tokens do Keycloak e grupos mapeados para principal roles), publicado em `https://polaris.lakehouse.localtest.me` [RF-02, SEG-04].
+- F3: credential vending real em Dev: STS do SeaweedFS com role `polaris-catalog-lakehouse` limitada ao prefixo do catálogo, `defaultEffect: Deny` e sessão ≤ 1 h [cenário 6, SEG-09].
+- F3: chart `polaris-bootstrap`: Job idempotente (a cada mudança no Git) e CronJob a cada 15 min que reconciliam catálogo `lakehouse`, namespaces `raw`/`bronze`/`silver`/`gold`, principals, principal roles, catalog roles e grants a partir de `governance/polaris/*.yaml`, revogam o que saiu do Git (inclusive grants em tabela e view) e recusam qualquer privilégio além de leitura para humanos em `gold` e no catálogo inteiro; NetworkPolicies do namespace `polaris` e bloqueio dos tokens internos no Gateway pela app `polaris-network` (wave 3) [SEG-03, SEG-05].
+- F3: Keycloak com service accounts `svc-pipeline` (único com escrita em `gold`) e `svc-smoke` (testes), client `pyiceberg` (authorization code com PKCE S256), audiência `polaris` e `username` imutável [RF-16, SEG-03].
+- F3: testes de integração em `tests/smoke/f3/`: Polaris saudável com governança aplicada, 401 sem token, 404 nos tokens internos, chave de storage só no Polaris; PyIceberg cria, grava, lê e faz time travel com credenciais vendidas, e a credencial é negada fora do prefixo da tabela; analista recebe 403 em `raw` e humanos recebem 403 ao escrever em `gold` [RF-01, RF-09, cenário 6].
+- F3: ADR 0004 (catálogo Polaris com STS do SeaweedFS).
 
 ### Alterado
 
@@ -27,6 +33,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - Revisão F0–F2: os namespaces do `platform-secrets` passam para `gitops/values/base` (argocd, keycloak) e `gitops/values/dev` (postgres, seaweedfs). Em Prod, o chart não gera mais ExternalSecrets para namespaces que só existem no Kind.
 - Revisão F0–F2: digest do chart OCI do Envoy Gateway reagendado da F2 para a F9 (ADR 0003).
 
+- F3: Dev deixa de usar `stsUnavailable: true` (ADR 0004 revoga o item 4 da ADR 0001). O app-of-apps aceita `extraValueFiles` e resolve charts locais a partir da raiz do repositório; `platform-secrets` aceita `extraSecrets`; o chart `postgres` cria schemas; o `platform-ingress` distribui a CA de Dev (`lakehouse-dev-ca-bundle`) aos namespaces que validam o Keycloak.
 - `platform-ingress`: rotas com `ownRoute` ficam no chart do componente (Keycloak), para não travar as waves do app-of-apps.
 - `argocd-server` confia na CA de Dev (`SSL_CERT_DIR` + ConfigMap `lakehouse-dev-ca`) para validar sessões OIDC.
 - F2: `make up` aplica `cluster` → `bootstrap` → `secrets` → `config`; o diagnóstico do `gate-min` não coleta logs do OpenBao (modo dev imprime o token raiz).

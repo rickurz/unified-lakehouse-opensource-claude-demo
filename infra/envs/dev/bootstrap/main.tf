@@ -87,6 +87,9 @@ module "k8s_base" {
     "postgres"         = { allow_apiserver_egress = true } # instance manager do CNPG
     "seaweedfs"        = {}
     "keycloak"         = {}
+    # F3: catálogo e testes de integração (ADR 0004).
+    "polaris"     = {}
+    "smoke-tests" = {} # pods efêmeros do make smoke (PyIceberg)
   }
   gateway_dns = {
     domain  = var.base_domain

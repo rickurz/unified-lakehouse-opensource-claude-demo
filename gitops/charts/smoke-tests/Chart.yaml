@@ -1,0 +1,7 @@
+apiVersion: v2
+name: smoke-tests
+description: >-
+  Rede do namespace smoke-tests (só no Kind): os pods efêmeros do `make smoke` (ex.: PyIceberg da
+  F3) chegam só ao que testam, com credenciais do Keycloak e credenciais temporárias do Polaris.
+type: application
+version: 0.1.0

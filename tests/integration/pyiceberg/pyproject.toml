@@ -1,0 +1,12 @@
+# Imagem do smoke PyIceberg da F3 (tests/smoke/f3/02-pyiceberg.sh): roda num pod do namespace
+# smoke-tests, como svc-pipeline, contra o Polaris do Kind. Versões fixadas no uv.lock e no
+# versions.lock.yaml (pyiceberg).
+[project]
+name = "smoke-pyiceberg"
+version = "0.1.0"
+description = "Smoke do catálogo Polaris com PyIceberg: criar, gravar, ler e time travel (F3)"
+requires-python = ">=3.12"
+dependencies = ["pyiceberg[pyarrow]==0.12.0"]
+
+[tool.uv]
+package = false

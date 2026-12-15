@@ -97,10 +97,19 @@ provider "keycloak" {
   root_ca_certificate = file(var.ca_cert_path)
 }
 
+data "vault_kv_secret_v2" "keycloak_client" {
+  for_each = toset(["svc-pipeline", "svc-smoke", "pyiceberg"])
+
+  mount = local.kv_mount
+  name  = "keycloak/clients/${each.key}"
+}
+
 module "realm" {
   source = "../../../modules/keycloak-realm"
 
-  groups = ["analyst-vendas", "steward", "data-eng", "platform-admin"]
+  # svc-pipeline: grupo do service account do pipeline (principal role no Polaris, SEG-05).
+  # svc-smoke: service account dos testes de integração (escreve em raw, bronze e silver; não em gold).
+  groups = ["analyst-vendas", "steward", "data-eng", "platform-admin", "svc-pipeline", "svc-smoke"]
   users = {
     for u, cfg in local.demo_users : u => merge(cfg, {
       password = data.vault_kv_secret_v2.demo_user[u].data["password"]
@@ -111,6 +120,29 @@ module "realm" {
       root_url      = local.argocd
       redirect_uris = ["${local.argocd}/auth/callback"]
       secret        = data.vault_kv_secret_v2.argocd_client.data["clientSecret"]
+    }
+    # PyIceberg/notebooks com o token do próprio usuário (RF-16); aud=polaris para o catálogo.
+    # Redirect só para localhost (callback local do cliente Python).
+    pyiceberg = {
+      root_url      = "http://localhost:8765"
+      redirect_uris = ["http://localhost:8765/callback"]
+      secret        = data.vault_kv_secret_v2.keycloak_client["pyiceberg"].data["clientSecret"]
+      audiences     = ["polaris"]
+      pkce          = true
+    }
+  }
+  # Pipeline (Spark na F4, Airflow na F6): client credentials, principal role svc-pipeline.
+  service_clients = {
+    svc-pipeline = {
+      secret    = data.vault_kv_secret_v2.keycloak_client["svc-pipeline"].data["clientSecret"]
+      group     = "svc-pipeline"
+      audiences = ["polaris"]
+    }
+    # Testes de integração (make smoke): principal role svc-smoke, sem escrita em gold.
+    svc-smoke = {
+      secret    = data.vault_kv_secret_v2.keycloak_client["svc-smoke"].data["clientSecret"]
+      group     = "svc-smoke"
+      audiences = ["polaris"]
     }
   }
 }

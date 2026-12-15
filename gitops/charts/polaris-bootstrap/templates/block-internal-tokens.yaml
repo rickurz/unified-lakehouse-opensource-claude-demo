@@ -1,0 +1,46 @@
+{{- if and .Values.components.network .Values.publicRoute.blockInternalTokens }}
+{{- $r := .Values.publicRoute }}
+# Em modo mixed, o Polaris também emite tokens internos (client credentials de principals do
+# Polaris, ex.: root) em /api/catalog/v1/oauth/tokens. Só o job de governança usa isso, por dentro
+# do cluster; no Gateway o caminho responde 404 sem chegar ao Polaris (sem tentativa de senha de
+# fora). Usuários e serviços usam tokens do Keycloak. Precedência do Gateway API: o prefixo mais
+# longo vence a rota geral do Polaris.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: polaris-internal-tokens-not-found
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "polaris-bootstrap.labels" . | nindent 4 }}
+spec:
+  directResponse:
+    statusCode: 404
+    contentType: application/json
+    body:
+      type: Inline
+      inline: '{"error":{"code":404,"message":"tokens internos do Polaris não são publicados; use o Keycloak"}}'
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: polaris-block-internal-tokens
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "polaris-bootstrap.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ required "publicRoute.gatewayName" $r.gatewayName }}
+      namespace: {{ required "publicRoute.gatewayNamespace" $r.gatewayNamespace }}
+      sectionName: {{ required "publicRoute.sectionName" $r.sectionName }}
+  hostnames:
+    {{- toYaml (required "publicRoute.hosts" $r.hosts) | nindent 4 }}
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /api/catalog/v1/oauth }
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: polaris-internal-tokens-not-found
+{{- end }}

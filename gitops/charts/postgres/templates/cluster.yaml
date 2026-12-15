@@ -33,6 +33,7 @@ spec:
           name: {{ printf "role-%s" .name }}
       {{- end }}
 {{- range .Values.databases }}
+{{- $db := .name }}
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
@@ -47,4 +48,12 @@ spec:
   ensure: present
   cluster:
     name: {{ $.Values.cluster.name }}
+  {{- with .schemas }}
+  schemas:
+    {{- range . }}
+    - name: {{ . }}
+      owner: {{ $db }}
+      ensure: present
+    {{- end }}
+  {{- end }}
 {{- end }}

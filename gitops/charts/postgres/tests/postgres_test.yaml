@@ -69,3 +69,21 @@ tests:
       - equal:
           path: spec.egress[0].ports[0].port
           value: 8000
+
+  - it: o banco do Polaris traz o schema polaris_schema (o Polaris não cria o schema)
+    documentSelector:
+      path: metadata.name
+      value: lakehouse-pg-polaris
+    asserts:
+      - equal:
+          path: spec.schemas
+          value:
+            - { name: polaris_schema, owner: polaris, ensure: present }
+
+  - it: bancos sem schemas declarados não ganham o campo
+    documentSelector:
+      path: metadata.name
+      value: lakehouse-pg-keycloak
+    asserts:
+      - notExists:
+          path: spec.schemas

@@ -20,7 +20,7 @@
 
 ## Storage
 - Engines (Trino, Spark, Superset, Airflow, polaris-console) **nunca** recebem credencial de storage. Só o Polaris tem acesso, e entrega credenciais com escopo do prefixo da tabela (cenário 6).
-- Dev: SeaweedFS com `stsUnavailable: true`; as chaves estáticas ficam só no Polaris. Prod: STS, TTL ≤ 1 h, `allowedLocations` por catálogo.
+- Dev: SeaweedFS com STS (ADR 0004): o Polaris assume a role do catálogo e entrega credenciais com escopo do prefixo e TTL ≤ 1 h; a chave estática que chama o STS fica só no Polaris. Prod: STS, TTL ≤ 1 h, `allowedLocations` por catálogo.
 - Bucket rejeita acesso anônimo.
 
 ## Cluster e supply chain

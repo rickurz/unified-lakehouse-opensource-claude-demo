@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: smoke-tests-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: smoke-tests
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/part-of: lakehouse
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    {{- range .Values.egress }}
+    # {{ .name }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .podSelector | nindent 14 }}
+      ports:
+        - { port: {{ .port }}, protocol: TCP }
+    {{- end }}

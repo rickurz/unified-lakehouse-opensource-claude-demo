@@ -1,0 +1,191 @@
+suite: polaris-bootstrap
+release:
+  name: polaris-bootstrap
+  namespace: polaris
+values:
+  - ../../../../governance/polaris/catalog.yaml
+  - ../../../../governance/polaris/principals.yaml
+  - ../../../../governance/polaris/grants.yaml
+  - ../../../values/dev/polaris-bootstrap.yaml
+  - ../../../values/dev/polaris-network.yaml
+set:
+  image: docker.io/library/python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+tests:
+  - it: o job roda com PSS restricted e sem token de ServiceAccount
+    template: templates/job.yaml
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: [ALL]
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+
+  - it: a credencial do root vem do Secret, nunca de valor literal
+    template: templates/job.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[3].valueFrom.secretKeyRef.name
+          value: polaris-root
+      - equal:
+          path: spec.template.spec.containers[0].env[4].valueFrom.secretKeyRef.key
+          value: clientSecret
+      - notExists:
+          path: spec.template.spec.containers[0].env[4].value
+
+  - it: o nome do job muda quando a governança muda (Jobs são imutáveis)
+    template: templates/job.yaml
+    documentIndex: 0
+    set:
+      governance.assignments.steward: [catalog_browser]
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^polaris-governance-[a-f0-9]{10}$
+
+  - it: a configuração do job junta governance e o storage do ambiente (STS, sem stsUnavailable)
+    template: templates/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["governance.json"]
+          pattern: '"roleArn": "arn:aws:iam::000000000000:role/polaris-catalog-lakehouse"'
+      - notMatchRegex:
+          path: data["governance.json"]
+          pattern: stsUnavailable
+      - matchRegex:
+          path: data["apply_governance.py"]
+          pattern: def reconcile
+
+  - it: sem storage.roleArn o chart falha
+    template: templates/configmap.yaml
+    set:
+      storage.roleArn: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: storage.roleArn é obrigatório (gitops/values/<env>/polaris-bootstrap.yaml)
+
+  - it: a saída do Polaris só vai para banco, storage e Gateway
+    template: templates/network-policies.yaml
+    documentSelector:
+      path: metadata.name
+      value: polaris-egress
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[0].ports[0].port
+          value: 5432
+      - equal:
+          path: spec.egress[1].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: seaweedfs
+
+  - it: só o namespace de smoke chama a API, e só na 8181
+    template: templates/network-policies.yaml
+    documentSelector:
+      path: metadata.name
+      value: polaris-api-clients
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: smoke-tests
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8181
+
+  - it: CronJob reaplica a governança periodicamente (drift), sem concorrência e com o mesmo pod
+    template: templates/job.yaml
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: governance-reconcile
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[4].valueFrom.secretKeyRef.name
+          value: polaris-root
+
+  - it: polaris-network renderiza só as NetworkPolicies
+    set:
+      components: { network: true, governance: false }
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/job.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/configmap.yaml
+      - hasDocuments:
+          count: 2
+        template: templates/network-policies.yaml
+
+  - it: polaris-bootstrap não renderiza NetworkPolicies
+    set:
+      components: { network: false, governance: true }
+    template: templates/network-policies.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: sem assignments (arquivo de governança ausente) o chart falha
+    template: templates/configmap.yaml
+    set:
+      governance.assignments: null
+    asserts:
+      - failedTemplate:
+          errorMessage: governance.assignments é obrigatório (governance/polaris/*.yaml)
+
+  - it: destinos por bloco de IPs (Prod) viram ipBlock
+    template: templates/network-policies.yaml
+    documentIndex: 0
+    set:
+      network.egress:
+        - { name: rds, cidr: 10.0.0.0/16, port: 5432 }
+    asserts:
+      - equal:
+          path: spec.egress[0].to[0].ipBlock.cidr
+          value: 10.0.0.0/16
+
+  - it: tokens internos do Polaris respondem 404 no Gateway, sem chegar ao Polaris
+    template: templates/block-internal-tokens.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.directResponse.statusCode
+          value: 404
+        documentIndex: 0
+      - equal:
+          path: spec.rules[0].matches[0].path.value
+          value: /api/catalog/v1/oauth
+        documentIndex: 1
+      - notExists:
+          path: spec.rules[0].backendRefs
+        documentIndex: 1
+
+  - it: o bloqueio vai com a parte de rede (polaris-network), não com a governança
+    template: templates/block-internal-tokens.yaml
+    set:
+      components: { network: false, governance: true }
+    asserts:
+      - hasDocuments:
+          count: 0

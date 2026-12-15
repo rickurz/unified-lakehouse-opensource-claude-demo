@@ -1,0 +1,12 @@
+# Catálogo Iceberg do lakehouse no Polaris (RF-02, RF-03). Fonte da verdade da camada 4: o chart
+# polaris-bootstrap lê este arquivo como values do Helm (chave governance) e o job aplica pela API
+# de management. O storage (bucket, endpoint, role do STS) depende do ambiente e fica em
+# gitops/values/<env>/polaris-bootstrap.yaml.
+governance:
+  catalog:
+    name: lakehouse
+    # Prefixo do catálogo no bucket: allowedLocations e default-base-location. A role do STS
+    # (polaris-catalog-lakehouse) só alcança este prefixo (ADR 0004).
+    prefix: lakehouse
+    # Medallion por namespace (RF-03). sandbox_<time> entra quando houver o primeiro time.
+    namespaces: [raw, bronze, silver, gold]

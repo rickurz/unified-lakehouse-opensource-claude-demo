@@ -1,5 +1,5 @@
 # Gate mínimo: perfil min em Kind no runner padrão (4 vCPU, 16 GB, 14 GB de disco).
-# F1–F2: make up (cluster, bootstrap, segredos, Keycloak, Argo CD e smoke). `make demo` (cenários 1 a 7) entra na F5.
+# F1–F3: make up (cluster, bootstrap, segredos, Keycloak, Argo CD, Polaris e smoke). `make demo` (cenários 1 a 7) entra na F5.
 name: gate-min
 
 on:
@@ -71,6 +71,10 @@ jobs:
           kc get secretstores.external-secrets.io,externalsecrets.external-secrets.io -A || true
           kc get clusters.postgresql.cnpg.io -A || true
           kc get events -A --sort-by=.lastTimestamp | tail -n 60 || true
+          # Polaris: init container do bootstrap, servidor (OIDC, STS) e job de governança.
+          kc -n polaris logs deploy/polaris --all-containers --tail=80 || true
+          kc -n polaris logs -l app.kubernetes.io/component=governance --tail=80 || true
+          kc -n seaweedfs logs -l app.kubernetes.io/component=seaweedfs-all-in-one --tail=40 | grep -i -e sts -e assume -e error || true
           # O OpenBao em modo dev imprime o token raiz na subida: os logs dele nunca vão para o CI.
           for p in $(kc get pods -A --no-headers | awk '$1 != "openbao" && $4 != "Running" && $4 != "Completed" {print $1"/"$2}'); do
             echo "::group::logs $p"

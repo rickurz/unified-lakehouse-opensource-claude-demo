@@ -1,0 +1,8 @@
+apiVersion: v2
+name: polaris-bootstrap
+description: >-
+  Camada 4 do PRD: aplica governance/polaris/*.yaml (catálogo, namespaces, principals, principal
+  roles, catalog roles e grants) no Apache Polaris pela API de management, com um Job idempotente,
+  e declara as NetworkPolicies do namespace polaris (ADR 0004).
+type: application
+version: 0.1.0

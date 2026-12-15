@@ -60,3 +60,31 @@ spec:
     name: {{ .Values.tls.issuerName }}
     kind: ClusterIssuer
     group: cert-manager.io
+{{- if .Values.tls.devCA }}
+{{- range .Values.tls.caBundleNamespaces }}
+---
+# CA de Dev para clientes TLS do namespace (ex.: Polaris validando o emissor OIDC pela URL
+# pública). O ca.crt do Secret é a CA que assina o Gateway; o certificado em si não é usado e os
+# pods montam só o ca.crt. Em Prod a CA pública já está no trust store das imagens.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lakehouse-dev-ca-bundle
+  namespace: {{ . }}
+  labels:
+    {{- include "platform-ingress.labels" $ | nindent 4 }}
+spec:
+  secretName: lakehouse-dev-ca-bundle
+  commonName: {{ printf "ca-bundle.%s.%s" . $.Values.baseDomain | quote }}
+  duration: 2160h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [client auth]
+  issuerRef:
+    name: {{ $.Values.tls.issuerName }}
+    kind: ClusterIssuer
+    group: cert-manager.io
+{{- end }}
+{{- end }}

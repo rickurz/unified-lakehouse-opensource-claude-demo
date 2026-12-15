@@ -1,0 +1,67 @@
+# Catalog roles, grants e a ligação principal role -> catalog roles (RBAC do Polaris, PRD
+# "Autorização em camadas"). O job do polaris-bootstrap reconcilia: grants e ligações fora deste
+# arquivo são revogados nos papéis que ele gerencia.
+#
+# Regras do PRD que este arquivo materializa:
+#   - SEG-05: nenhum grupo humano escreve em gold; só o service account do pipeline (WAP na F6).
+#   - Cenário 5: o analista não lê raw (403 no loadTable) e não escreve em gold.
+#   - Nenhum humano recebe CATALOG_MANAGE_ACCESS: grants só mudam pelo Git (este arquivo, aplicado
+#     pelo job com o principal root). O platform-admin navega o catálogo; o polaris-console (F5)
+#     escreve em modo gitops (patch neste diretório) ou, em Dev, com o token do próprio usuário.
+governance:
+  # Conjuntos de privilégios reutilizados pelos catalog roles (nomes da API de management).
+  privilegeSets:
+    browse:
+      - NAMESPACE_LIST
+      - NAMESPACE_READ_PROPERTIES
+      - CATALOG_READ_PROPERTIES
+    read:
+      - NAMESPACE_READ_PROPERTIES
+      - TABLE_LIST
+      - TABLE_READ_PROPERTIES
+      - TABLE_READ_DATA
+      - VIEW_LIST
+      - VIEW_READ_PROPERTIES
+    write:
+      - NAMESPACE_READ_PROPERTIES
+      - TABLE_LIST
+      - TABLE_READ_PROPERTIES
+      - TABLE_READ_DATA
+      - TABLE_CREATE
+      - TABLE_DROP
+      - TABLE_WRITE_PROPERTIES
+      - TABLE_WRITE_DATA
+      - VIEW_LIST
+      - VIEW_READ_PROPERTIES
+      - VIEW_CREATE
+      - VIEW_DROP
+
+  # catalog role -> grants. scope: catalog (no catálogo inteiro) ou namespace: <nome>.
+  catalogRoles:
+    catalog_browser:
+      - { scope: catalog, set: browse }
+    raw_reader:
+      - { namespace: raw, set: read }
+    raw_writer:
+      - { namespace: raw, set: write }
+    bronze_reader:
+      - { namespace: bronze, set: read }
+    bronze_writer:
+      - { namespace: bronze, set: write }
+    silver_reader:
+      - { namespace: silver, set: read }
+    silver_writer:
+      - { namespace: silver, set: write }
+    gold_reader:
+      - { namespace: gold, set: read }
+    gold_writer:
+      - { namespace: gold, set: write }
+
+  # principal role -> catalog roles no catálogo.
+  assignments:
+    platform-admin: [catalog_browser]
+    data-eng: [catalog_browser, raw_writer, bronze_writer, silver_writer, gold_reader]
+    steward: [catalog_browser, bronze_reader, silver_reader, gold_reader]
+    analyst-vendas: [catalog_browser, silver_reader, gold_reader]
+    svc-pipeline: [catalog_browser, raw_writer, bronze_writer, silver_writer, gold_writer]
+    svc-smoke: [catalog_browser, raw_writer, bronze_writer, silver_writer]

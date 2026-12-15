@@ -1,0 +1,27 @@
+# Dev (Kind): NetworkPolicies do namespace polaris (app polaris-network, wave 3).
+network:
+  egress:
+    - name: postgres (Cluster CNPG)
+      namespace: postgres
+      podSelector: { cnpg.io/cluster: lakehouse-pg }
+      port: 5432
+    - name: seaweedfs (S3 e STS)
+      namespace: seaweedfs
+      podSelector: { app.kubernetes.io/component: seaweedfs-all-in-one }
+      port: 8333
+    - name: keycloak pela URL pública (Gateway, rewrite do CoreDNS)
+      namespace: envoy-gateway-system
+      podSelector:
+        app.kubernetes.io/component: proxy
+        app.kubernetes.io/managed-by: envoy-gateway
+      port: 10443
+  clients:
+    - namespace: smoke-tests
+
+# Tokens internos do Polaris fora do Gateway (só o job de governança os usa, por dentro).
+publicRoute:
+  blockInternalTokens: true
+  gatewayName: lakehouse
+  gatewayNamespace: envoy-gateway-system
+  sectionName: https
+  hosts: [polaris.lakehouse.localtest.me]

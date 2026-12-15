@@ -9,7 +9,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | F0 | Repositório e tooling | concluída (PR #1, `e739cac`) |
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
 | F2 | Identidade e dados base | concluída (PR #3, `4c90c67`) |
-| F3 | Catálogo Apache Polaris | não iniciada |
+| F3 | Catálogo Apache Polaris | em verificação (aceite no Kind pendente) |
 | F4 | Engines | não iniciada |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
 | F6 | Pipelines | não iniciada |
@@ -107,3 +107,34 @@ Estimativa: requests ≈ 4 GB (+1,9 GB: Keycloak 768 Mi, Postgres 512 Mi, Seawee
 - Revisões `k8s-reviewer` e `security-reviewer`: sem bloqueantes. Corrigidos na fase: apps só de Dev filtradas por `envs`, referência de Prod do Keycloak (RDS, `jdbc-ping`), memória e `Recreate` do Keycloak, values de Dev fora do chart, audience no Kubernetes auth, `full_scope_allowed = false`, admin local desligado por padrão, chave S3 do Polaris só efêmera no smoke, senhas fora de argv e de log. Aceitos com fase de saída: ver ADR 0003, Consequências.
 - F5: ServiceMonitors/PodMonitors de Keycloak, SeaweedFS, CNPG, OpenBao e ESO; audit device do OpenBao e eventos do Keycloak no Loki.
 - F9: tokens de escopo mínimo no lugar do token raiz, admin do realm master fora do Gateway, TLS no OpenBao, imagem otimizada do Keycloak com `readOnlyRootFilesystem`.
+
+## F3 · Catálogo Apache Polaris
+
+Branch: `fase/F3-catalogo-polaris`. Decisões em [ADR 0004](adr/0004-catalogo-polaris-sts.md), que troca `stsUnavailable: true` por credential vending real com o STS do SeaweedFS.
+
+### Entregas
+- [x] Apache Polaris 1.9.1 (chart oficial, imagens por digest), metadados no Postgres (`polaris_schema`), autenticação `mixed`: tokens do Keycloak com audiência `polaris`, grupos → principal roles; root só para bootstrap e governança
+- [x] Bootstrap do realm por init container (admin tool 1.9.1, credencial por arquivo); rota `https://polaris.lakehouse.localtest.me` sem o endpoint de tokens internos (404 no Gateway)
+- [x] STS do SeaweedFS: role `polaris-catalog-lakehouse` com trust só na identidade do Polaris, policy restrita ao prefixo `lakehouse/`, `defaultEffect: Deny`, sessão ≤ 1 h
+- [x] Chart `polaris-bootstrap`: Job (a cada mudança) e CronJob (15 min) que reconciliam `governance/polaris/*.yaml`, revogam drift e recusam privilégio humano além de leitura em `gold` e no catálogo; app `polaris-network` (wave 3) com NetworkPolicies e o bloqueio dos tokens internos
+- [x] Governança: catálogo `lakehouse`, namespaces `raw`/`bronze`/`silver`/`gold`, 6 principal roles, 9 catalog roles; só `svc-pipeline` escreve em `gold`
+- [x] Keycloak: service accounts `svc-pipeline` e `svc-smoke`, client `pyiceberg` (authorization code + PKCE), `username` imutável
+- [x] Smoke em `tests/smoke/f3/` (Polaris, PyIceberg com credencial vendida e teste negativo de escopo, 403 por grant) e imagem de teste com Trivy
+
+### Aceite
+| Critério | Estado | Evidência |
+| --- | --- | --- |
+| Testes de unidade | verde (local) | 2026-12-15: `tofu test` 67 testes em 10 módulos (`seaweedfs-storage` 5, `keycloak-realm` 9); `helm unittest` 79 testes em 7 charts (`polaris-bootstrap` 14, `smoke-tests` 2); `pytest` do reconciliador: 35 testes (SEG-05 por lista de permitidos, roles `svc-*`, revogação de grants de tabela, arquivos de governança); hooks: 284 ok |
+| Lint estático | verde (local) | `scripts/lint/static.sh` (tofu validate, trivy config, helm lint + kubeconform dev/prod e perfis) e `pre-commit run --all-files` |
+| Smoke PyIceberg: criar, gravar, ler, time travel | pendente | `f3/02-pyiceberg.sh` no `gate-min`: precisa de push da branch (o Argo CD sincroniza o commit publicado, ADR 0002); o Docker local não estava disponível para `make up` |
+| Usuário sem grant recebe 403 | pendente | `f3/03-grants.sh` no mesmo run (analista 403 em `raw`, 200 em `silver`; analista e data-eng 403 em `gold`) |
+| Credencial vendida só no prefixo da tabela, TTL ≤ 1 h; chave S3 só no Polaris | pendente | `f3/02-pyiceberg.sh` e `f3/01-polaris.sh` no mesmo run |
+
+### Orçamento de recursos (RNF-11, perfil `min`)
+Estimativa: requests +0,9 GB (Polaris 768 Mi; Job e CronJob de governança 64 Mi cada, de curta duração) e as imagens do Polaris, do admin tool e do Python slim. A medição sai do resumo do `gate-min`.
+
+### Pendências
+- Rodar o `gate-min` (push da branch) e registrar aqui o run do aceite.
+- Revisões `k8s-reviewer` e `security-reviewer`: corrigidos na fase o bloqueante (`CATALOG_MANAGE_ACCESS` do `platform-admin`, sem reconciliação de drift) e os importantes: lista de permitidos no SEG-05, roles `svc-*` exclusivas, `gold` sempre protegido, governança antes dos values de ambiente e com chaves obrigatórias, revogação de grants de tabela/view, `svc-smoke` no lugar do `svc-pipeline` nos testes, tokens internos fora do Gateway, teste negativo de escopo da credencial, rede do Polaris em wave anterior, guarda de `path` no app-of-apps, egress e `polaris-db` de Prod. Menores corrigidos: PKCE, `purge_table`, imagem de teste por digest com Trivy, lista de permitidos de ExternalSecrets do storage, `username` imutável, `storage.secret` só em Dev. Aceitos com fase de saída: ADR 0004, Consequências.
+- F5: reduzir a identidade estática do SeaweedFS a `sts:AssumeRole`; ServiceMonitor do Polaris; eventos do Polaris e do job de governança no Loki.
+- F9: `sslmode=verify-full`, external ID no STS de Dev, avaliar autenticação `external` em Prod.

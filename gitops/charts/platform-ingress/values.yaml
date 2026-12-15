@@ -9,6 +9,9 @@ tls:
   issuerName: lakehouse-dev-ca
   certManagerNamespace: cert-manager
   secretName: lakehouse-wildcard-tls
+  # Namespaces que recebem o Secret lakehouse-dev-ca-bundle (ca.crt da CA de Dev), só com devCA:
+  # clientes que chamam a URL pública de dentro do cluster (ex.: Polaris -> Keycloak, ADR 0004).
+  caBundleNamespaces: [polaris, smoke-tests]
 
 gateway:
   name: lakehouse
@@ -58,6 +61,16 @@ routes:
     targetPort: 8080
     podSelector:
       app.kubernetes.io/name: keycloak
+  # F3: API REST do Iceberg e de management do Polaris (polaris-console na F5, PyIceberg).
+  - name: polaris
+    host: polaris
+    namespace: polaris
+    service: polaris
+    ownRoute: true
+    port: 8181
+    targetPort: 8181
+    podSelector:
+      app.kubernetes.io/name: polaris
 
 # Pods que chegam ao Gateway por dentro do cluster (URL pública via rewrite do CoreDNS), na
 # porta HTTPS do proxy. Ex.: argocd-server validando o emissor OIDC do Keycloak.
@@ -65,3 +78,10 @@ internalClients:
   - namespace: argocd
     podSelector:
       app.kubernetes.io/name: argocd-server
+  # F3: Polaris valida os tokens no Keycloak (emissor e JWKS pela URL pública); o smoke pega
+  # tokens no Keycloak e chama o Polaris pela mesma URL.
+  - namespace: polaris
+    podSelector:
+      app.kubernetes.io/name: polaris
+  - namespace: smoke-tests
+    podSelector: {}

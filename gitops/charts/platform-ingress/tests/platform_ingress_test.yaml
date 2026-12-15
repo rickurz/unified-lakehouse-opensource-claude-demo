@@ -9,7 +9,7 @@ tests:
     template: templates/tls.yaml
     asserts:
       - hasDocuments:
-          count: 4
+          count: 6
       - equal:
           path: spec.isCA
           value: true
@@ -71,7 +71,7 @@ tests:
     asserts:
       - equal:
           path: spec.listeners[1].allowedRoutes.namespaces.selector.matchExpressions[0].values
-          value: [argocd, keycloak]
+          value: [argocd, keycloak, polaris]
       - equal:
           path: spec.listeners[0].allowedRoutes.namespaces.from
           value: Same
@@ -151,3 +151,26 @@ tests:
       - equal:
           path: spec.ingress[0].ports
           value: [{ port: 10443, protocol: TCP }]
+
+  - it: CA de Dev chega aos namespaces declarados (ca.crt para clientes OIDC, ADR 0004)
+    template: templates/tls.yaml
+    documentSelector:
+      path: metadata.namespace
+      value: polaris
+    asserts:
+      - isKind:
+          of: Certificate
+      - equal:
+          path: spec.secretName
+          value: lakehouse-dev-ca-bundle
+      - equal:
+          path: spec.issuerRef.name
+          value: lakehouse-dev-ca
+
+  - it: sem CA de Dev (Prod) nenhum ca-bundle é criado
+    template: templates/tls.yaml
+    set:
+      tls.devCA: false
+    asserts:
+      - hasDocuments:
+          count: 1

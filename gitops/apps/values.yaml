@@ -22,6 +22,12 @@ components: {}
 #   serverSideApply: necessário para CRDs grandes (ex.: Gateway API, Envoy Gateway)
 #   envs:            ambientes em que a app existe (omitido = todos). Ex.: [dev] para SeaweedFS e
 #                    CNPG, que em Prod dão lugar a S3 e RDS
+#   extraValueFiles: values do repositório fora de gitops/values (caminhos a partir da raiz),
+#                    aplicados antes dos values de ambiente (que prevalecem). Ex.:
+#                    governance/polaris/*.yaml no polaris-bootstrap
+#   values:          valores fixos da app (valuesObject), somados aos do lock. Ex.: liga só a
+#                    parte de rede do chart polaris-bootstrap no polaris-network
+#   path:            (source local) gitops/charts/<nome>
 catalog:
   envoy-gateway:
     wave: 0
@@ -118,3 +124,63 @@ catalog:
       {{- range .images }}{{ if hasSuffix "/keycloak" .repo }}{{ $kc = . }}{{ end }}{{ end }}
       {{- if not $kc }}{{ fail "imagem keycloak/keycloak ausente no lock" }}{{ end }}
       image: "{{ $kc.repo }}:{{ $kc.tag }}@{{ $kc.digest }}"
+
+  # F3 · Catálogo (ADR 0004). Polaris pelo chart oficial; o init container roda o bootstrap do
+  # realm com o admin tool (mesma versão do servidor, idempotente).
+  polaris:
+    wave: 4
+    namespace: polaris
+    source: lock
+    lockComponent: polaris
+    lockValues: |
+      {{- $srv := dict }}{{- $adm := dict }}
+      {{- range .images }}
+      {{- if hasSuffix "/polaris" .repo }}{{ $srv = . }}{{ end }}
+      {{- if hasSuffix "/polaris-admin-tool" .repo }}{{ $adm = . }}{{ end }}
+      {{- end }}
+      {{- if not $srv }}{{ fail "imagem apache/polaris ausente no lock" }}{{ end }}
+      {{- if not $adm }}{{ fail "imagem apache/polaris-admin-tool ausente no lock" }}{{ end }}
+      image:
+        repository: {{ $srv.repo }}
+        tag: "{{ $srv.tag }}@{{ $srv.digest }}"
+      lakehouse:
+        adminToolImage: "{{ $adm.repo }}:{{ $adm.tag }}@{{ $adm.digest }}"
+
+  # NetworkPolicies do namespace polaris (chart polaris-bootstrap, só a parte de rede): wave antes
+  # do Polaris, para o init container e o servidor já subirem com banco, storage e IdP liberados.
+  polaris-network:
+    wave: 3
+    namespace: polaris
+    source: local
+    path: gitops/charts/polaris-bootstrap
+    values:
+      components: { network: true, governance: false }
+
+  # Job (a cada mudança no Git) e CronJob (drift) que aplicam governance/polaris/*.yaml (catálogo,
+  # namespaces, principals, roles e grants) pela API de management. Mesma wave do Polaris: o job
+  # espera o Polaris responder.
+  polaris-bootstrap:
+    wave: 4
+    namespace: polaris
+    source: local
+    path: gitops/charts/polaris-bootstrap
+    values:
+      components: { network: false, governance: true }
+    extraValueFiles:
+      - governance/polaris/catalog.yaml
+      - governance/polaris/principals.yaml
+      - governance/polaris/grants.yaml
+    lockComponent: python
+    lockValues: |
+      {{- $py := dict }}
+      {{- range .images }}{{ if hasSuffix "/python" .repo }}{{ $py = . }}{{ end }}{{ end }}
+      {{- if not $py }}{{ fail "imagem library/python ausente no lock" }}{{ end }}
+      image: "{{ $py.repo }}:{{ $py.tag }}@{{ $py.digest }}"
+
+  # Rede do namespace dos testes de integração (só no Kind).
+  smoke-tests:
+    envs: [dev]
+    wave: 1
+    namespace: smoke-tests
+    source: local
+    path: gitops/charts/smoke-tests
