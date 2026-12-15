@@ -24,8 +24,10 @@ image="$registry/lakehouse/smoke-pyiceberg:$tag"
 docker build -q --build-arg "PYTHON_IMAGE=$python_image" -t "$image" "$src" >/dev/null || fail "build da imagem do smoke falhou"
 rm -f "$src/requirements.txt"
 # Supply chain (security.md): imagem própria bloqueia CRITICAL com correção disponível.
-trivy image --quiet --exit-code 1 --severity CRITICAL --ignore-unfixed "$image" >&2 ||
+trivy_report="$(trivy image --quiet --exit-code 1 --severity CRITICAL --ignore-unfixed "$image" 2>&1)" || {
+  printf '%s\n' "$trivy_report" >&2
   fail "trivy: vulnerabilidade CRITICAL corrigível na imagem do smoke"
+}
 docker push -q "$image" >/dev/null || fail "push para o registro local falhou"
 digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$image")"
 case "$digest" in *@sha256:*) image="$digest" ;; *) fail "push sem digest: $digest" ;; esac
@@ -87,10 +89,14 @@ for _ in $(seq 1 60); do
   case "$phase" in Succeeded | Failed) break ;; esac
   sleep 3
 done
-logs="$(k -n "$ns" logs "$pod" 2>&1 | tail -n 40 || true)"
-if [ "$phase" != "Succeeded" ] || ! grep -q -e "PYICEBERG-OK" <<<"$logs"; then
-  k -n polaris logs deploy/polaris --tail=30 2>/dev/null | grep -e WARN -e ERROR | cut -c1-300 >&2 || true
-  fail "smoke PyIceberg falhou (fase $phase): $logs"
-fi
+logs="$(k -n "$ns" logs "$pod" 2>&1 || true)"
+# Evidências do aceite no log do pod: escopo da credencial, time travel e fim sem erro.
+for mark in "credencial vendida restrita ao prefixo da tabela" "snapshots " "PYICEBERG-OK"; do
+  if [ "$phase" != "Succeeded" ] || ! grep -q -F -e "$mark" <<<"$logs"; then
+    k -n polaris logs deploy/polaris --tail=30 2>/dev/null | grep -e WARN -e ERROR | cut -c1-300 >&2 || true
+    # Só o fim do traceback (a exceção) e as linhas de evidência já impressas.
+    fail "smoke PyIceberg falhou (fase $phase, sem \"$mark\"): $(grep -e '^snapshots ' -e '^credencial ' <<<"$logs" || true) $(tail -n 3 <<<"$logs")"
+  fi
+done
 
 echo "PyIceberg como svc-smoke: criar, gravar, ler e time travel ok; credencial vendida do STS só no prefixo da tabela ($(grep -e snapshots <<<"$logs"))"

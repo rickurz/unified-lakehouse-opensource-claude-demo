@@ -115,7 +115,11 @@ def build_desired(config: dict[str, Any]) -> Desired:
     catalog = {
         "type": "INTERNAL",
         "name": cat["name"],
-        "properties": {"default-base-location": location},
+        # Propriedades extras do YAML (strings na API); o local base sempre vem do prefixo.
+        "properties": {
+            **{str(k): str(v) for k, v in (cat.get("properties") or {}).items()},
+            "default-base-location": location,
+        },
         "storageConfigInfo": storage_info,
     }
     namespaces = [str(n) for n in cat["namespaces"]]

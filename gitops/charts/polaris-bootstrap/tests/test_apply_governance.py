@@ -447,3 +447,28 @@ def test_arquivos_de_governanca_so_declaram_governance() -> None:
     for f in sorted((REPO / "governance" / "polaris").glob("*.yaml")):
         data = yaml.safe_load(f.read_text(encoding="utf-8"))
         assert set(data) == {"governance"}, f.name
+
+
+def test_propriedades_do_catalogo_vem_do_yaml(desired: Any) -> None:
+    """drop-with-purge ligado (limpeza dos arquivos); o local base não pode ser sobrescrito."""
+    props = desired.catalog["properties"]
+    assert props["polaris.config.drop-with-purge.enabled"] == "true"
+    config = load_config()
+    config["governance"]["catalog"]["properties"] = {
+        "default-base-location": "s3://outro/"
+    }
+    assert ag.build_desired(config).catalog["properties"]["default-base-location"] == (
+        "s3://lakehouse-dev/lakehouse"
+    )
+
+
+def test_liga_propriedade_nova_em_catalogo_existente(desired: Any) -> None:
+    fake = FakePolaris()
+    ag.reconcile(fake, desired)
+    fake.catalogs["lakehouse"]["properties"].pop(
+        "polaris.config.drop-with-purge.enabled"
+    )
+    report = ag.reconcile(fake, desired)
+    assert any("local base" in c for c in report.changes)
+    props = fake.catalogs["lakehouse"]["properties"]
+    assert props["polaris.config.drop-with-purge.enabled"] == "true"
