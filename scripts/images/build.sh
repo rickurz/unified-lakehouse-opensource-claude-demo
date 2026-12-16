@@ -4,26 +4,14 @@
 # O pod nunca roda uma tag que outro processo possa ter sobrescrito no registro local.
 set -euo pipefail
 
-ROOT="$(git rev-parse --show-toplevel)"
+# shellcheck source=scripts/cluster/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../cluster/lib.sh"
 name="${1:-}"
 registry="localhost:${REGISTRY_PORT:-5001}"
 
-die() { echo "erro: $*" >&2; exit 1; }
 for t in docker trivy curl; do
   command -v "$t" >/dev/null || die "$t não encontrado (make tools)"
 done
-
-# repo:tag@digest de uma imagem do versions.lock.yaml.
-lock_image() {
-  local found
-  found="$(awk -v r="$1" '
-    $1 == "-" && $2 == "repo:" { hit = ($3 == r); next }
-    hit && $1 == "tag:" { gsub(/"/, "", $2); tag = $2 }
-    hit && $1 == "digest:" { gsub(/"/, "", $2); print tag "@" $2; exit }
-  ' "$ROOT/versions.lock.yaml")"
-  [ -n "$found" ] || die "imagem $1 não está no versions.lock.yaml"
-  printf '%s:%s' "$1" "$found"
-}
 
 # Baixa do Maven Central os jars de jars.sha256 para .jars/ e confere cada checksum.
 fetch_jars() {

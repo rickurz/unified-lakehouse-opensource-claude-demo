@@ -43,6 +43,17 @@ mkdir -p "$WORK_DIR"
 
 log "perfil=$PROFILE commit=$GIT_REVISION repo=$GIT_REPO_URL"
 
+# O kind baixa a imagem do nó uma única vez: uma falha passageira do Docker Hub derrubaria a subida.
+node_image="$(lock_image docker.io/kindest/node)"
+if ! docker image inspect "$node_image" >/dev/null 2>&1; then
+  for attempt in 1 2 3 4 5; do
+    docker pull -q "$node_image" >/dev/null && break
+    [ "$attempt" -lt 5 ] || die "não consegui baixar $node_image"
+    log "download da imagem do Kind falhou (tentativa $attempt de 5); nova tentativa em $((attempt * 15))s"
+    sleep $((attempt * 15))
+  done
+fi
+
 log "stack cluster: Kind + registro local"
 tofu_stack cluster apply -auto-approve \
   -var "profile=$PROFILE" \
