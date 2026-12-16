@@ -34,6 +34,13 @@ tests:
           path: data["rules.json"]
           pattern: '"catalog": "lakehouse",\s+"group": "platform-admin"'
 
+  - it: system_information usa usuários (o Trino não sobe com group nessa seção)
+    template: templates/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["rules.json"]
+          pattern: '"system_information": \[\s+\{\s+"allow": \[\s+"read"\s+\],\s+"user": "ana\\\\\.admin"\s+\}\s+\]'
+
   - it: mapa de grupos vem dos principals humanos, sem service accounts
     template: templates/configmap.yaml
     asserts:

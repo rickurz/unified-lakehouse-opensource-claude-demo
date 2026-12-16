@@ -61,7 +61,14 @@ regra dá escrita, DDL, função de catálogo, procedure ou impersonação (nega
 {{- $tables = append $tables (dict "group" $anyHuman "catalog" "system" "schema" "jdbc|metadata" "privileges" (list "SELECT")) -}}
 {{- $tables = append $tables (dict "group" $admins "catalog" "system" "schema" "runtime" "privileges" (list "SELECT")) -}}
 {{- $queries := list (dict "group" $admins "allow" (list "execute" "kill" "view")) (dict "group" $anyHuman "allow" (list "execute")) -}}
-{{- $info := list (dict "group" $admins "allow" (list "read")) -}}
+{{- /* system_information não aceita group no Trino 484: lista os usuários dos grupos. */ -}}
+{{- $adminUsers := list -}}
+{{- range $user, $roles := $gov.principals -}}
+{{-   range $roles -}}
+{{-     if has . $root.Values.adminGroups -}}{{- $adminUsers = append $adminUsers (regexQuoteMeta $user) -}}{{- end -}}
+{{-   end -}}
+{{- end -}}
+{{- $info := list (dict "user" ($adminUsers | uniq | sortAlpha | join "|") "allow" (list "read")) -}}
 {{- dict "catalogs" $catalogs "schemas" (list (dict "owner" false)) "tables" $tables "queries" $queries "system_information" $info | toPrettyJson -}}
 {{- end }}
 
