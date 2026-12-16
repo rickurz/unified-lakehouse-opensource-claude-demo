@@ -1,0 +1,27 @@
+# Principal role com que o Trino lê o Polaris. As leituras dela são o teto das regras por grupo.
+enginePrincipalRole: svc-trino
+
+# Grupos que administram o Trino (veem e encerram queries de todos e leem system.runtime). Isso não
+# dá acesso a dados: as tabelas seguem só governance/polaris/grants.yaml.
+adminGroups: [platform-admin]
+
+# Nome do catálogo no Trino (catalogs.lakehouse nos values do trino).
+trinoCatalog: lakehouse
+
+# Privilégio do Polaris que libera SELECT no Trino.
+readPrivilege: TABLE_READ_DATA
+
+# ConfigMap montado pelo Trino (rules.json e group.txt, relidos sem reiniciar) e pelo receptor.
+configMapName: trino-access
+serviceAccountName: trino
+
+# Vem de governance/polaris/*.yaml (extraValueFiles da app no app-of-apps).
+governance: {}
+
+podSelector:
+  app.kubernetes.io/name: trino
+
+# Destinos do Trino (o k8s-base já libera DNS e o próprio namespace), por ambiente. A entrada vem
+# só do Gateway (regra no platform-ingress).
+network:
+  egress: []

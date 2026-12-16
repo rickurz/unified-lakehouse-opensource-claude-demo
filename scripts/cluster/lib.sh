@@ -16,6 +16,18 @@ CA_FILE="$WORK_DIR/lakehouse-dev-ca.crt"
 log() { printf '\033[1;34m[%s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { printf '\033[1;31merro:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# repo:tag@digest de uma imagem do versions.lock.yaml.
+lock_image() {
+  local found
+  found="$(awk -v r="$1" '
+    $1 == "-" && $2 == "repo:" { hit = ($3 == r); next }
+    hit && $1 == "tag:" { gsub(/"/, "", $2); tag = $2 }
+    hit && $1 == "digest:" { gsub(/"/, "", $2); print tag "@" $2; exit }
+  ' "$ROOT/versions.lock.yaml")"
+  [ -n "$found" ] || die "imagem $1 não está no versions.lock.yaml"
+  printf '%s:%s' "$1" "$found"
+}
+
 # kubectl sempre no contexto do Kind do projeto (regra do CLAUDE.md).
 k() { kubectl --kubeconfig "$KUBECONFIG_FILE" --context "$KUBE_CONTEXT" "$@"; }
 

@@ -192,6 +192,7 @@ components:
     license: Apache-2.0
     pinned: true
     version: "1.12.0"
+    # Os jars desta versão na imagem Spark (com checksum) estão em pipelines/spark/jars.sha256.
     chart: null
     images: []
   # Chart oficial e imagens upstream (ADR 0004). O admin tool (bootstrap do realm) tem de ser da
@@ -232,9 +233,39 @@ components:
         digest: "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 
   # Engines (F4)
-  trino: { floor: "482", phase: F4, license: Apache-2.0, pinned: false, chart: null, images: [] }
-  spark: { floor: "4.1", phase: F4, license: Apache-2.0, pinned: false, chart: null, images: [] }
-  spark-kubernetes-operator: { floor: "0.9", phase: F4, license: Apache-2.0, pinned: false, chart: null, images: [] }
+  trino:
+    floor: "482"
+    phase: F4
+    license: Apache-2.0
+    pinned: true
+    chart: { repo: "https://trinodb.github.io/charts", name: trino, version: "1.45.0" }
+    images:
+      - repo: docker.io/trinodb/trino
+        tag: "484"
+        digest: "sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1"
+  # Linha 4.1: o Iceberg 1.12.0 não publica runtime para Spark 4.2 nem 4.3 (ADR 0005). É a base da
+  # imagem própria de pipelines/spark (runtime do Iceberg, jobs e correções de CVE da base).
+  spark:
+    floor: "4.1"
+    phase: F4
+    license: Apache-2.0
+    pinned: true
+    chart: null
+    images:
+      - repo: docker.io/apache/spark
+        tag: 4.1.4-scala2.13-java21-python3-ubuntu
+        digest: "sha256:847f91f8bb2f28d632064dfe632d423020f8fd60b27c7704c0e5bf5b0c6432c7"
+  spark-kubernetes-operator:
+    floor: "0.9"
+    phase: F4
+    license: Apache-2.0
+    pinned: true
+    chart:
+      { repo: "https://apache.github.io/spark-kubernetes-operator", name: spark-kubernetes-operator, version: "1.9.0" }
+    images:
+      - repo: docker.io/apache/spark-kubernetes-operator
+        tag: "1.1.0"
+        digest: "sha256:b1aef33bfdc5cc2ddaaf59d19bc87b8a0737c7ef48807836b2bb59808faad509"
 
   # Governança essencial (F5)
   opa: { floor: "1", phase: F5, license: Apache-2.0, pinned: false, chart: null, images: [] }

@@ -1,0 +1,18 @@
+# Só para os testes do receptor de auditoria (pytest). Em execução ele usa a biblioteca padrão do
+# Python (files/audit_log.py, montado por ConfigMap na imagem oficial).
+[project]
+name = "trino-access"
+version = "0.1.0"
+description = "Testes do receptor do log de auditoria do Trino"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9", "pyyaml>=6.0.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.uv]
+package = false

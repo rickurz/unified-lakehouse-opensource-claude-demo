@@ -11,6 +11,7 @@ governance:
     - analyst-vendas
     - svc-pipeline
     - svc-smoke
+    - svc-trino
 
   # principal -> principal roles. Os usuários de demonstração espelham infra/envs/dev/demo-users.yaml
   # (o pytest do polaris-bootstrap confere). service-account-<client> é o service account do client
@@ -23,3 +24,5 @@ governance:
     service-account-svc-pipeline: [svc-pipeline]
     # Testes de integração (make smoke, só no Kind): escreve em raw, bronze e silver, nunca em gold.
     service-account-svc-smoke: [svc-smoke]
+    # Trino: lê o catálogo em nome de todos os usuários; quem vê o quê é decidido no Trino (ADR 0005).
+    service-account-svc-trino: [svc-trino]

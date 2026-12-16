@@ -1,0 +1,32 @@
+# Partes do chart. O Argo CD publica só a rede (app spark-network); o job é efêmero: make demo e
+# make reset-data renderizam este chart com components.job=true e aplicam o SparkApplication.
+components:
+  network: true
+  job: false
+
+# Destinos dos jobs, por ambiente (gitops/values/<env>/spark-network.yaml).
+network:
+  egress: []
+
+job:
+  name: ingestao-vendas
+  # Imagem de pipelines/spark por digest (scripts/images/build.sh spark).
+  image: ""
+  sparkVersion: "4.1.4"
+  mainFile: local:///opt/lakehouse/jobs/ingestao.py
+  args: []
+  serviceAccount: spark
+  # Secret com clientId e clientSecret do svc-pipeline, entregue só ao driver.
+  credentialsSecret: spark-svc-pipeline
+  catalog:
+    uri: http://polaris.polaris.svc.cluster.local:8181/api/catalog
+    warehouse: lakehouse
+    # Endpoint de token do Keycloak do ambiente (obrigatório).
+    tokenUrl: ""
+  # CA privada como truststore Java (em Dev, lakehouse-dev-ca-bundle). Vazio: trust store da imagem.
+  trustStore:
+    secret: ""
+    key: truststore.p12
+    password: changeit # exigência do formato PKCS#12; o arquivo só tem um certificado público
+  driver: { memory: 768m, cpuRequest: 250m, cpuLimit: "1" }
+  executor: { instances: 1, memory: 768m, cpuRequest: 250m, cpuLimit: "1" }

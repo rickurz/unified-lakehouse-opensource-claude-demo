@@ -52,8 +52,14 @@ locals {
       # Keycloak; aqui fica só a autorização, sem acesso por padrão (SEG-02).
       rbac = {
         "policy.default" = ""
-        "policy.csv"     = join("\n", [for g, r in var.oidc_group_roles : "g, ${g}, ${r}"])
-        scopes           = "[groups]"
+        "policy.csv" = join("\n", concat(
+          # role:viewer: leitura sem logs de pod. O role:readonly embutido inclui logs, e o do Trino
+          # tem o texto das queries de todos os usuários (ADR 0005).
+          [for r in ["applications", "applicationsets"] : "p, role:viewer, ${r}, get, */*, allow"],
+          [for r in ["projects", "repositories", "clusters"] : "p, role:viewer, ${r}, get, *, allow"],
+          [for g, r in var.oidc_group_roles : "g, ${g}, ${r}"],
+        ))
+        scopes = "[groups]"
       }
     }
 

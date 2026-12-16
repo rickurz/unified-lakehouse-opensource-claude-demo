@@ -17,6 +17,8 @@ network:
       port: 10443
   clients:
     - namespace: smoke-tests
+    - namespace: trino
+    - namespace: spark
 
 # Tokens internos do Polaris fora do Gateway (só o job de governança os usa, por dentro).
 publicRoute:

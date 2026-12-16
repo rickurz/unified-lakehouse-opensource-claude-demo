@@ -1,0 +1,12 @@
+# Só para lint/renderização local (scripts/lint/static.sh); no cluster, scripts/demo/ingest.sh.
+components: { network: true, job: true }
+network:
+  egress:
+    - name: polaris
+      namespace: polaris
+      podSelector: { app.kubernetes.io/name: polaris }
+      port: 8181
+job:
+  image: localhost:5001/lakehouse/spark@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  catalog: { tokenUrl: "https://keycloak.lakehouse.localtest.me/realms/lakehouse/protocol/openid-connect/token" }
+  trustStore: { secret: lakehouse-dev-ca-bundle }

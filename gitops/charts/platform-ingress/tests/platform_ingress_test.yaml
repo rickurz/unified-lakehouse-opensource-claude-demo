@@ -9,7 +9,7 @@ tests:
     template: templates/tls.yaml
     asserts:
       - hasDocuments:
-          count: 6
+          count: 8
       - equal:
           path: spec.isCA
           value: true
@@ -71,7 +71,7 @@ tests:
     asserts:
       - equal:
           path: spec.listeners[1].allowedRoutes.namespaces.selector.matchExpressions[0].values
-          value: [argocd, keycloak, polaris]
+          value: [argocd, keycloak, polaris, trino]
       - equal:
           path: spec.listeners[0].allowedRoutes.namespaces.from
           value: Same
@@ -166,6 +166,25 @@ tests:
       - equal:
           path: spec.issuerRef.name
           value: lakehouse-dev-ca
+
+  - it: engines Java recebem também a CA como truststore PKCS#12 (ADR 0005)
+    template: templates/tls.yaml
+    documentSelector:
+      path: metadata.namespace
+      value: trino
+    asserts:
+      - equal:
+          path: spec.keystores.pkcs12.create
+          value: true
+
+  - it: quem não é Java recebe só o PEM
+    template: templates/tls.yaml
+    documentSelector:
+      path: metadata.namespace
+      value: polaris
+    asserts:
+      - notExists:
+          path: spec.keystores
 
   - it: sem CA de Dev (Prod) nenhum ca-bundle é criado
     template: templates/tls.yaml

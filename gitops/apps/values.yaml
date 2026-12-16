@@ -19,6 +19,7 @@ components: {}
 #                    "local" = chart deste repositório em `path`
 #   lockComponent:   componente do versions.lock.yaml cujas imagens alimentam `lockValues`
 #   lockValues:      template (tpl) que recebe .images do componente e gera values de imagem
+#                    (.components traz o lock inteiro, para quem usa imagem de outro componente)
 #   serverSideApply: necessário para CRDs grandes (ex.: Gateway API, Envoy Gateway)
 #   envs:            ambientes em que a app existe (omitido = todos). Ex.: [dev] para SeaweedFS e
 #                    CNPG, que em Prod dão lugar a S3 e RDS
@@ -176,6 +177,60 @@ catalog:
       {{- range .images }}{{ if hasSuffix "/python" .repo }}{{ $py = . }}{{ end }}{{ end }}
       {{- if not $py }}{{ fail "imagem library/python ausente no lock" }}{{ end }}
       image: "{{ $py.repo }}:{{ $py.tag }}@{{ $py.digest }}"
+
+  # F4 · Engines (ADR 0005). Regras de acesso do Trino (geradas de governance/polaris), grupos,
+  # receptor do log de auditoria e rede: antes do Trino, que monta o ConfigMap.
+  trino-access:
+    wave: 4
+    namespace: trino
+    source: local
+    path: gitops/charts/trino-access
+    extraValueFiles:
+      - governance/polaris/catalog.yaml
+      - governance/polaris/principals.yaml
+      - governance/polaris/grants.yaml
+
+  # Wave 5: depois do Polaris. O init container espera o realm do Keycloak (stack config).
+  trino:
+    wave: 5
+    namespace: trino
+    source: lock
+    lockComponent: trino
+    lockValues: |
+      {{- $t := dict }}{{- $py := dict }}
+      {{- range .images }}{{ if hasSuffix "/trino" .repo }}{{ $t = . }}{{ end }}{{ end }}
+      {{- range (index .components "python").images }}{{ if hasSuffix "/python" .repo }}{{ $py = . }}{{ end }}{{ end }}
+      {{- if not $t }}{{ fail "imagem trinodb/trino ausente no lock" }}{{ end }}
+      {{- if not $py }}{{ fail "imagem library/python ausente no lock" }}{{ end }}
+      image:
+        repository: {{ $t.repo }}
+        tag: "{{ $t.tag }}@{{ $t.digest }}"
+      lakehouse:
+        pythonImage: "{{ $py.repo }}:{{ $py.tag }}@{{ $py.digest }}"
+
+  # Rede do namespace dos jobs Spark. Os SparkApplication do mesmo chart são efêmeros: make demo e
+  # make reset-data os renderizam e aplicam (Airflow na F6).
+  spark-network:
+    wave: 3
+    namespace: spark
+    source: local
+    path: gitops/charts/spark-jobs
+    values:
+      components: { network: true, job: false }
+
+  spark-kubernetes-operator:
+    wave: 4
+    namespace: spark-operator
+    source: lock
+    lockComponent: spark-kubernetes-operator
+    serverSideApply: true
+    lockValues: |
+      {{- $op := dict }}
+      {{- range .images }}{{ if hasSuffix "/spark-kubernetes-operator" .repo }}{{ $op = . }}{{ end }}{{ end }}
+      {{- if not $op }}{{ fail "imagem apache/spark-kubernetes-operator ausente no lock" }}{{ end }}
+      image:
+        repository: {{ $op.repo }}
+        tag: "{{ $op.tag }}@{{ $op.digest }}"
 
   # Rede do namespace dos testes de integração (só no Kind).
   smoke-tests:

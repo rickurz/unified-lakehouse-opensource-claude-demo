@@ -1,0 +1,19 @@
+# Jobs Spark do lakehouse. Em execução usam o PySpark da imagem base (versions.lock.yaml, spark);
+# este projeto só serve aos testes do gerador (pytest), que não precisam do Spark.
+[project]
+name = "pipelines-spark"
+version = "0.1.0"
+description = "Jobs Spark de ingestão e gerador de dados sintéticos"
+# Python 3.10: o da imagem base do Spark (Ubuntu 22.04), onde os jobs rodam.
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.uv]
+package = false

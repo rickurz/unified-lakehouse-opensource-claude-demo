@@ -133,7 +133,7 @@ run "rbac_por_grupo_sem_acesso_padrao" {
 
   variables {
     local_admin_enabled = false
-    oidc_group_roles    = { platform-admin = "role:admin", data-eng = "role:readonly" }
+    oidc_group_roles    = { platform-admin = "role:admin", data-eng = "role:viewer" }
     gateway_egress      = { namespace = "envoy-gateway-system", port = 10443 }
   }
 
@@ -141,9 +141,10 @@ run "rbac_por_grupo_sem_acesso_padrao" {
     condition = (
       yamldecode(helm_release.argocd.values[0]).configs.rbac["policy.default"] == "" &&
       yamldecode(helm_release.argocd.values[0]).configs.rbac.scopes == "[groups]" &&
-      strcontains(yamldecode(helm_release.argocd.values[0]).configs.rbac["policy.csv"], "g, platform-admin, role:admin")
+      strcontains(yamldecode(helm_release.argocd.values[0]).configs.rbac["policy.csv"], "g, platform-admin, role:admin") &&
+      !strcontains(yamldecode(helm_release.argocd.values[0]).configs.rbac["policy.csv"], "logs")
     )
-    error_message = "Grupos fora do mapa não podem ter acesso; platform-admin vira role:admin."
+    error_message = "Grupos fora do mapa não podem ter acesso; platform-admin vira role:admin; o papel de leitura não vê logs."
   }
 
   assert {

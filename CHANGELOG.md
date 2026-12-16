@@ -26,6 +26,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - F3: Keycloak com service accounts `svc-pipeline` (único com escrita em `gold`) e `svc-smoke` (testes), client `pyiceberg` (authorization code com PKCE S256), audiência `polaris` e `username` imutável [RF-16, SEG-03].
 - F3: testes de integração em `tests/smoke/f3/`: Polaris saudável com governança aplicada, 401 sem token, 404 nos tokens internos, chave de storage só no Polaris; PyIceberg cria, grava, lê e faz time travel com credenciais vendidas, e a credencial é negada fora do prefixo da tabela; analista recebe 403 em `raw` e humanos recebem 403 ao escrever em `gold` [RF-01, RF-09, cenário 6].
 - F3: ADR 0004 (catálogo Polaris com STS do SeaweedFS).
+- F4: Trino 484 em `https://trino.lakehouse.localtest.me`, com login OIDC, catálogo Iceberg REST do Polaris (service account `svc-trino`, só leitura) e credenciais de storage vendidas por tabela [RF-08, SEG-02, cenário 6].
+- F4: chart `trino-access`: regras por grupo geradas de `governance/polaris/*.yaml` (provisórias até o OPA) e auditoria de cada query em JSON, com usuário, tabelas, colunas e resultado [SEG-05, SEG-17].
+- F4: Apache Spark Kubernetes Operator 1.1.0 restrito ao namespace `spark`, imagem própria com Spark 4.1.4 e Iceberg 1.12.0 (CVEs críticas da base corrigidas) e job de ingestão de clientes e pedidos como `svc-pipeline` [RF-01, RF-02, SEG-03].
+- F4: `make demo` com os cenários 1 (ingestão governada) e 2 (mesma tabela no Trino e no PyIceberg, com time travel), `make reset-data` e testes de integração em `tests/smoke/f4/` [RF-09].
+- F4: ADR 0005 (engines Trino e Spark).
 
 ### Alterado
 
@@ -33,6 +38,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - Revisão F0–F2: os namespaces do `platform-secrets` passam para `gitops/values/base` (argocd, keycloak) e `gitops/values/dev` (postgres, seaweedfs). Em Prod, o chart não gera mais ExternalSecrets para namespaces que só existem no Kind.
 - Revisão F0–F2: digest do chart OCI do Envoy Gateway reagendado da F2 para a F9 (ADR 0003).
 
+- F4: `make up` tenta de novo quando o download da imagem do Kind falha.
+- F4: `make up` aplica a stack `config` assim que o Keycloak responde, antes de esperar as demais apps. Todo client do Keycloak declara audiência. O `data-eng` deixa de ver logs de pod no Argo CD (`role:viewer`). `platform-ingress` gera também um truststore Java com a CA de Dev. `scripts/images/build.sh` passa a montar, varrer e publicar as imagens próprias.
 - F3: Dev deixa de usar `stsUnavailable: true` (ADR 0004 revoga o item 4 da ADR 0001). O app-of-apps aceita `extraValueFiles` e resolve charts locais a partir da raiz do repositório; `platform-secrets` aceita `extraSecrets`; o chart `postgres` cria schemas; o `platform-ingress` distribui a CA de Dev (`lakehouse-dev-ca-bundle`) aos namespaces que validam o Keycloak.
 - `platform-ingress`: rotas com `ownRoute` ficam no chart do componente (Keycloak), para não travar as waves do app-of-apps.
 - `argocd-server` confia na CA de Dev (`SSL_CERT_DIR` + ConfigMap `lakehouse-dev-ca`) para validar sessões OIDC.

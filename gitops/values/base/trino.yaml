@@ -1,0 +1,188 @@
+# Trino (chart oficial 1.45.0): SQL interativo sobre o catálogo Iceberg do Polaris (RF-08, ADR 0005).
+# A imagem do Trino e a do receptor de auditoria vêm do versions.lock.yaml via app-of-apps
+# (image.* e lakehouse.pythonImage). O chart trino-access (wave anterior) traz o ServiceAccount, a
+# NetworkPolicy e o ConfigMap trino-access (regras, grupos e receptor).
+
+# Valores por ambiente usados nos templates abaixo (o chart avalia essas listas com tpl).
+lakehouse:
+  pythonImage: ""
+  # Realm do Keycloak (emissor do login e origem dos tokens para o Polaris).
+  issuer: ""
+  # Bundle PEM para validar o Keycloak; vazio usa o trust store da imagem.
+  caFile: ""
+  s3:
+    endpoint: "" # vazio: S3 da AWS
+    region: us-east-1
+    pathStyleAccess: false
+
+serviceAccount:
+  create: false
+  name: trino
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true # /data/trino e /tmp em emptyDir
+  capabilities: { drop: [ALL] }
+
+env:
+  - name: TRINO_OIDC_CLIENT_SECRET
+    valueFrom: { secretKeyRef: { name: trino-auth, key: clientSecret } }
+  - name: TRINO_SHARED_SECRET
+    valueFrom: { secretKeyRef: { name: trino-auth, key: sharedSecret } }
+  - name: POLARIS_CLIENT_SECRET
+    valueFrom: { secretKeyRef: { name: trino-polaris, key: clientSecret } }
+
+server:
+  node:
+    environment: lakehouse
+  config:
+    authenticationType: oauth2
+
+# TLS termina no Gateway: process-forwarded faz o Trino tratar como HTTPS só o que chega com
+# X-Forwarded-Proto (definido pelo Envoy). allow-insecure-over-http vem LIGADO no Trino: sem o
+# false, quem chegasse à porta 8080 entraria com o usuário que quisesse, sem senha.
+# Valem para coordinator e workers. O OAuth2 fica em server.coordinatorExtraConfig (dev e prod, que
+# o chart não avalia com tpl); lá, use-userinfo-endpoint=false valida o próprio JWT (assinatura,
+# emissor e audiência trino).
+additionalConfigProperties:
+  - http-server.process-forwarded=true
+  - http-server.authentication.allow-insecure-over-http=false
+  - internal-communication.shared-secret=${ENV:TRINO_SHARED_SECRET}
+
+# Auditoria (SEG-17): cada query concluída ou negada vai para o receptor local, que imprime JSON.
+eventListenerProperties:
+  - event-listener.name=http
+  - http-event-listener.log-completed=true
+  - http-event-listener.connect-ingest-uri=http://127.0.0.1:8099/
+  - http-event-listener.connect-retry-count=5
+
+# Catálogo Iceberg REST. O Trino se identifica ao Polaris como svc-trino (só leitura) e recebe dele
+# credenciais temporárias por tabela: não há chave de storage aqui (cenário 6). scope=profile porque
+# o escopo padrão do Iceberg (catalog) não existe no Keycloak; token-exchange desligado porque o
+# token é renovado com a própria credencial do client.
+catalogs:
+  tpch: null
+  tpcds: null
+  lakehouse: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://polaris.polaris.svc.cluster.local:8181/api/catalog
+    iceberg.rest-catalog.warehouse=lakehouse
+    iceberg.rest-catalog.security=OAUTH2
+    iceberg.rest-catalog.oauth2.server-uri={{ required "lakehouse.issuer é obrigatório" .Values.lakehouse.issuer }}/protocol/openid-connect/token
+    iceberg.rest-catalog.oauth2.credential=svc-trino:${ENV:POLARIS_CLIENT_SECRET}
+    iceberg.rest-catalog.oauth2.scope=profile
+    iceberg.rest-catalog.oauth2.token-exchange-enabled=false
+    iceberg.rest-catalog.vended-credentials-enabled=true
+    fs.s3.enabled=true
+    s3.region={{ .Values.lakehouse.s3.region }}
+    s3.path-style-access={{ .Values.lakehouse.s3.pathStyleAccess }}
+    {{- with .Values.lakehouse.s3.endpoint }}
+    s3.endpoint={{ . }}
+    {{- end }}
+
+# Autorização por usuário, gerada de governance/polaris (até o OPA, F5).
+accessControl:
+  coordinator:
+    type: properties
+    properties: |
+      access-control.name=file
+      security.config-file=/etc/trino-access/rules.json
+      security.refresh-period=30s
+
+initContainers:
+  coordinator:
+    # Receptor de auditoria como sidecar nativo: sobe antes do Trino e para depois dele.
+    - name: audit-log
+      image: "{{ .Values.lakehouse.pythonImage }}"
+      imagePullPolicy: IfNotPresent
+      restartPolicy: Always
+      command: [python, -I, -B, /etc/trino-access/audit_log.py]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { cpu: 200m, memory: 128Mi }
+      startupProbe:
+        exec: &auditCheck
+          command:
+            - python
+            - -I
+            - -c
+            - import urllib.request as u; u.urlopen("http://127.0.0.1:8099/healthz", timeout=3)
+        periodSeconds: 2
+        timeoutSeconds: 5
+        failureThreshold: 30
+      readinessProbe:
+        exec: *auditCheck
+        periodSeconds: 30
+        timeoutSeconds: 5
+      livenessProbe:
+        exec: *auditCheck
+        periodSeconds: 30
+        timeoutSeconds: 5
+      volumeMounts:
+        - { name: trino-access, mountPath: /etc/trino-access, readOnly: true }
+    # O Trino lê as chaves do emissor OIDC na subida e cai se o realm não existir. O realm é criado
+    # pela stack config, que roda em paralelo a esta wave.
+    - name: wait-idp
+      image: '{{ include "trino.image" . }}'
+      imagePullPolicy: IfNotPresent
+      command: [/bin/bash, -c]
+      args:
+        - |
+          until curl --fail --silent --output /dev/null --max-time 5 {{ with .Values.lakehouse.caFile }}--cacert {{ . }} {{ end }}{{ .Values.lakehouse.issuer }}/.well-known/openid-configuration; do
+            echo "aguardando o realm em {{ .Values.lakehouse.issuer }}"
+            sleep 5
+          done
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { cpu: 200m, memory: 64Mi }
+      volumeMounts:
+        - { name: idp-ca, mountPath: /etc/lakehouse-ca, readOnly: true }
+
+coordinator:
+  # Recreate: com dois coordinators atrás do Service, os workers se registrariam em qualquer um.
+  deployment:
+    strategy: { type: Recreate }
+  # O receptor de auditoria não é relido em execução: mude junto com o script (há teste).
+  annotations:
+    lakehouse/audit-log-sha: "5929705d5400"
+  additionalConfigFiles:
+    group-provider.properties: |
+      group-provider.name=file
+      file.group-file=/etc/trino-access/group.txt
+      file.refresh-period=30s
+  configMounts:
+    - { name: trino-access, configMap: trino-access, path: /etc/trino-access }
+  additionalVolumes:
+    - { name: data, emptyDir: { sizeLimit: 2Gi } }
+    - { name: tmp, emptyDir: { sizeLimit: 1Gi } }
+    - { name: idp-ca, emptyDir: {} } # CA privada do IdP: só Dev tem (values/dev)
+  additionalVolumeMounts:
+    - { name: data, mountPath: /data/trino }
+    - { name: tmp, mountPath: /tmp }
+
+worker:
+  additionalVolumes:
+    - { name: data, emptyDir: { sizeLimit: 2Gi } }
+    - { name: tmp, emptyDir: { sizeLimit: 1Gi } }
+  additionalVolumeMounts:
+    - { name: data, mountPath: /data/trino }
+    - { name: tmp, mountPath: /tmp }
+
+# ServiceMonitor entra com o kube-prometheus-stack (F5); sem as CRDs o sync falharia.
+serviceMonitor:
+  enabled: false

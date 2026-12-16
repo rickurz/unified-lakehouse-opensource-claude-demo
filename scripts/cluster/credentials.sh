@@ -53,6 +53,7 @@ printf '%s' "$rows" | awk -F '\t' 'BEGIN {printf "  %-16s %-16s %s\n", "USUÁRIO
 cat <<EOF
 
 Login:    $(service_url argocd) (botão "LOG IN VIA KEYCLOAK")
+Trino:    $(service_url trino)
 Conta:    $(service_url keycloak)/realms/lakehouse/account
 CA:       $CA_FILE
 EOF

@@ -1,0 +1,30 @@
+# Jars acrescentados à imagem base do Spark: SHA-256 e caminho no Maven Central. Baixados e
+# conferidos por scripts/images/build.sh. O Iceberg segue a versão do versions.lock.yaml (há teste).
+# O netty substitui o 4.2.7 da base, que tem CVE crítica corrigida (ADR 0005); mesma série 4.2.
+3123c3798af642dd537230923548e013ef41cc28b6626e5225808cf5670a0f82  org/apache/iceberg/iceberg-spark-runtime-4.1_2.13/1.12.0/iceberg-spark-runtime-4.1_2.13-1.12.0.jar
+dd7e49ffa4ac9b215bed846581991259e3aec9bb2fa08d6cec029c46cd66d957  org/apache/iceberg/iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar
+b87a94d774976f7e72bc4b4487343b5cdef992ff92364407e5559466414e2777  io/netty/netty-buffer/4.2.22.Final/netty-buffer-4.2.22.Final.jar
+0eff9694965526eb53afc5251902c1096599b45ad1faea54d93cc870bb39e134  io/netty/netty-codec/4.2.22.Final/netty-codec-4.2.22.Final.jar
+4104e942e8994741a591f2fc7b31dbbc93e005bd6cce04b66ef710f2a78221dd  io/netty/netty-codec-base/4.2.22.Final/netty-codec-base-4.2.22.Final.jar
+ce2d244de344c5e15e9215f29db62f511373d12a363a5e625f518c45bf1ab321  io/netty/netty-codec-compression/4.2.22.Final/netty-codec-compression-4.2.22.Final.jar
+892acbaa3b338a981a8897fe109417e382c53b6a682de65a478af181b6e5019e  io/netty/netty-codec-dns/4.2.22.Final/netty-codec-dns-4.2.22.Final.jar
+be008962f14c6f6f632c36912a4b39acbd82cb3821267dea23c32ce053ff5470  io/netty/netty-codec-http/4.2.22.Final/netty-codec-http-4.2.22.Final.jar
+de49e603ac2151047bfce792d882320717d20ba4682bff120c657e7d6351fd72  io/netty/netty-codec-http2/4.2.22.Final/netty-codec-http2-4.2.22.Final.jar
+4bbba0c0a18a8eba5415a811a5a3f2a4e67e4205ff41ad89f625acf405b2c1ac  io/netty/netty-codec-marshalling/4.2.22.Final/netty-codec-marshalling-4.2.22.Final.jar
+19223ef254a48b566bfcc55a10edb805d2a6604837b8f29eafebbb4cda8db703  io/netty/netty-codec-protobuf/4.2.22.Final/netty-codec-protobuf-4.2.22.Final.jar
+cdd3b4f4c282b863d02eea57f980dafcfcf6c94bea67bf6913122bb7cddf692b  io/netty/netty-codec-socks/4.2.22.Final/netty-codec-socks-4.2.22.Final.jar
+89899df1c280adbc22199d1c3434275a76de449ca168dd4bb6c7d4c81305bf93  io/netty/netty-common/4.2.22.Final/netty-common-4.2.22.Final.jar
+e5c6bafaecba61ed79ef372d2d2b4e4a9615a7e0119f30b6d08338ca506f4b7a  io/netty/netty-handler/4.2.22.Final/netty-handler-4.2.22.Final.jar
+8516fa7406cae7d685c8600cfe42f0d23fe6e39cf98e2159844d497621128790  io/netty/netty-handler-proxy/4.2.22.Final/netty-handler-proxy-4.2.22.Final.jar
+669ac9e6f4ffbad845f43fdf91a9a0bfde7ae25b38c937de689d6f15b0f089c6  io/netty/netty-resolver/4.2.22.Final/netty-resolver-4.2.22.Final.jar
+74fdc42d0da477346d378211835cffdc226207c8218824261b6913665fddd4db  io/netty/netty-resolver-dns/4.2.22.Final/netty-resolver-dns-4.2.22.Final.jar
+984bbce43cc44c5af00d74b67352d8876900460d7b9c1dde3e95325d0e57af44  io/netty/netty-transport/4.2.22.Final/netty-transport-4.2.22.Final.jar
+dd96173a1dae02f6fad0f5341ca76034b728a8eb5c868e817fe854e5a4d3f8b1  io/netty/netty-transport-classes-epoll/4.2.22.Final/netty-transport-classes-epoll-4.2.22.Final.jar
+184cb02ee546550a72a6aeee3a6839975bb3bf526211014140c7077050f27945  io/netty/netty-transport-classes-io_uring/4.2.22.Final/netty-transport-classes-io_uring-4.2.22.Final.jar
+978d9cb8a7bc629e096c830d9edeb05af9607b18704ef1d08326037a457b6795  io/netty/netty-transport-classes-kqueue/4.2.22.Final/netty-transport-classes-kqueue-4.2.22.Final.jar
+f64e09f8641adaad8bddf9276b359e6574cb51d7f87221fa0f999cae879932bf  io/netty/netty-transport-native-unix-common/4.2.22.Final/netty-transport-native-unix-common-4.2.22.Final.jar
+c1af1f0b7db1c735269c4eaf9762c9b2b93c41aa99ab8906abdcb0f5b08ccab9  io/netty/netty-transport-native-epoll/4.2.22.Final/netty-transport-native-epoll-4.2.22.Final-linux-x86_64.jar
+b0c249089701effef810f598c3f1386db9087dcf8a9bcea724059556961f51d9  io/netty/netty-tcnative-boringssl-static/2.0.86.Final/netty-tcnative-boringssl-static-2.0.86.Final-linux-x86_64.jar
+cc2a16ba6da35ece78a926fbf74970890bd4f95976efb2e6f08fb70255b50617  io/netty/netty-transport-native-epoll/4.2.22.Final/netty-transport-native-epoll-4.2.22.Final-linux-aarch_64.jar
+682c1d320801bc288706af33881c00778ecbf213a75c58f9c1ddbf55f96ca74a  io/netty/netty-tcnative-boringssl-static/2.0.86.Final/netty-tcnative-boringssl-static-2.0.86.Final-linux-aarch_64.jar
+432289cd177068c68a1850e42a66d63f51af1c75ebccd7404bb26d5da35be042  io/netty/netty-tcnative-classes/2.0.86.Final/netty-tcnative-classes-2.0.86.Final.jar

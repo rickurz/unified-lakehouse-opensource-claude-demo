@@ -9,8 +9,8 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | F0 | Repositório e tooling | concluída (PR #1, `e739cac`) |
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
 | F2 | Identidade e dados base | concluída (PR #3, `4c90c67`) |
-| F3 | Catálogo Apache Polaris | aceite verde (PR #5, aguardando merge) |
-| F4 | Engines | não iniciada |
+| F3 | Catálogo Apache Polaris | concluída (PR #5, `4bfe858`) |
+| F4 | Engines | concluída (PR #6) |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
 | F6 | Pipelines | não iniciada |
 | F7 | Metadados e linhagem | não iniciada |
@@ -138,3 +138,35 @@ Estimativa: requests +0,9 GB (Polaris 768 Mi; Job e CronJob de governança 64 Mi
 - Revisões `k8s-reviewer` e `security-reviewer`: corrigidos na fase o bloqueante (`CATALOG_MANAGE_ACCESS` do `platform-admin`, sem reconciliação de drift) e os importantes: lista de permitidos no SEG-05, roles `svc-*` exclusivas, `gold` sempre protegido, governança antes dos values de ambiente e com chaves obrigatórias, revogação de grants de tabela/view, `svc-smoke` no lugar do `svc-pipeline` nos testes, tokens internos fora do Gateway, teste negativo de escopo da credencial, rede do Polaris em wave anterior, guarda de `path` no app-of-apps, egress e `polaris-db` de Prod. Menores corrigidos: PKCE, `purge_table`, imagem de teste por digest com Trivy, lista de permitidos de ExternalSecrets do storage, `username` imutável, `storage.secret` só em Dev. Aceitos com fase de saída: ADR 0004, Consequências.
 - F5: reduzir a identidade estática do SeaweedFS a `sts:AssumeRole`; ServiceMonitor do Polaris; eventos do Polaris e do job de governança no Loki.
 - F9: `sslmode=verify-full`, external ID no STS de Dev, avaliar autenticação `external` em Prod.
+
+## F4 · Engines
+
+Branch: `fase/F4-engines`. Decisões em [ADR 0005](adr/0005-engines-trino-spark.md).
+
+### Entregas
+- [x] Trino 484 (chart oficial 1.45.0, imagem por digest): catálogo Iceberg REST com OAuth2 e `vended-credentials-enabled`, login OIDC do usuário, rota `https://trino.lakehouse.localtest.me`
+- [x] `svc-trino` no Keycloak e no Polaris: só leitura em `bronze`, `silver` e `gold`
+- [x] Chart `trino-access`: regras e grupos gerados de `governance/polaris/*.yaml` (até o OPA, F5), receptor do event listener (auditoria em JSON), NetworkPolicy e ServiceAccount sem token
+- [x] Apache Spark Kubernetes Operator 1.1.0 (chart 1.9.0), com Role só no namespace `spark`
+- [x] Imagem própria em `pipelines/spark` (Spark 4.1.4 + Iceberg 1.12.0), com jars por checksum, e job de ingestão como `svc-pipeline`
+- [x] Cenários 1 e 2 em `demo/`, `make demo` e `make reset-data`; smoke em `tests/smoke/f4/`
+- [x] `make up` aplica a stack `config` antes de esperar todas as apps
+
+### Aceite
+| Critério | Estado | Evidência |
+| --- | --- | --- |
+| Testes de unidade | verde (local) | 2026-12-16: `tofu test` 68 testes em 10 módulos; `helm unittest` 99 testes em 9 charts; `pytest` 57 testes (governança, auditoria do Trino, gerador, cliente da demo) |
+| Lint estático | verde (local) | `pre-commit run --all-files` e `scripts/lint/static.sh`, que agora renderiza também os charts oficiais do Trino e do operador |
+| Subida e smoke no Kind | verde (CI) | 2026-12-16, [gate-min 49871513578](https://github.com/rickurz/unified-lakehouse-opensource-claude-demo/actions/runs/49871513578), commit `c7db7c3`: 16 apps Synced/Healthy em 7m58s; smoke 15 ok, 0 falha |
+| Cenário 1: Spark como `svc-pipeline` grava `bronze` e `silver` | verde (CI) | Mesma execução: 174 s, com montagem e varredura da imagem; driver e executors sem credencial de storage |
+| Cenário 2: mesma tabela no Trino e no PyIceberg, com time travel | verde (CI) | Mesma execução: 12 s; conteúdo igual ao do gerador no estado atual e na tag `lote_1` |
+
+### Orçamento de recursos (RNF-11, perfil `min`)
+Medido no CI: pico de 7,1 GiB (7.280 MiB) nos nós durante o `make demo`; numa execução anterior, 7,4 GiB. O `gate-min` falha acima de 12 GiB. Imagens comprimidas (estimativa): Trino 1,1 GB, Spark 0,8 GB, operador 0,1 GB.
+
+### Pendências
+- Conferir o total de imagens contra o limite de 10 GB (RNF-11): o `gate-min` publica o número no resumo do job, mas ainda não falha por ele.
+- Spark 4.1.4: `MERGE` copy-on-write com view temporária sobre tabela Iceberg falha no planejamento ("No plan for TableReference"). Use `DataFrame.mergeInto`, como em `pipelines/spark/jobs/ingestao.py`; vale para os jobs da F6.
+- Revisões `k8s-reviewer` e `security-reviewer`: sem bloqueantes. Corrigidos: OAuth2 do Trino só no coordinator (em Prod os workers não subiriam), senha e token fora dos tracebacks do CI, logs de pod fora do papel de leitura do Argo CD, audiência obrigatória por client, RPC do Spark autenticado e cifrado, receptor de auditoria sem linhas intercaladas, pico de memória medido no CI, charts oficiais das engines no lint e testes de acesso mais estritos.
+- Aceitos com fase de saída (ADR 0005): grupos do Trino vêm do Git, e não do Keycloak (F5); tráfego interno em HTTP (F9); SBOM e assinatura da imagem do Spark (F9); autoscaling e HA em Prod (F9).
+- F5: OPA no lugar das regras do `trino-access`, com máscara e filtro de linha (até lá, quem lê `silver` vê a PII fictícia em claro); ServiceMonitor do Trino e do operador; auditoria do Trino no Loki.

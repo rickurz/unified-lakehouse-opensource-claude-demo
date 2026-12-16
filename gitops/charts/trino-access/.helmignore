@@ -1,0 +1,8 @@
+# Arquivos dos testes Python (pytest/uv): não fazem parte do chart.
+tests/*.py
+tests/__pycache__/
+pyproject.toml
+uv.lock
+.venv/
+.pytest_cache/
+.ruff_cache/

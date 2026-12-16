@@ -1,0 +1,17 @@
+{{- range list "catalog" "principalRoles" "principals" "privilegeSets" "catalogRoles" "assignments" }}
+{{- if not (index $.Values.governance .) }}{{ fail (printf "governance.%s é obrigatório (governance/polaris/*.yaml)" .) }}{{ end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.configMapName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "trino-access.labels" . | nindent 4 }}
+data:
+  rules.json: |
+    {{- include "trino-access.rules" . | nindent 4 }}
+  group.txt: |
+    {{- include "trino-access.groups" . | trim | nindent 4 }}
+  audit_log.py: |
+    {{- .Files.Get "files/audit_log.py" | nindent 4 }}

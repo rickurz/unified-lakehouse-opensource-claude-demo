@@ -65,6 +65,7 @@ locals {
   demo_users = yamldecode(file("${path.root}/../demo-users.yaml")).users
   keycloak   = "https://keycloak.${var.base_domain}"
   argocd     = "https://argocd.${var.base_domain}"
+  trino      = "https://trino.${var.base_domain}"
   issuer     = "${local.keycloak}/realms/${module.realm.realm}"
 }
 
@@ -98,7 +99,7 @@ provider "keycloak" {
 }
 
 data "vault_kv_secret_v2" "keycloak_client" {
-  for_each = toset(["svc-pipeline", "svc-smoke", "pyiceberg"])
+  for_each = toset(["svc-pipeline", "svc-smoke", "svc-trino", "pyiceberg", "trino"])
 
   mount = local.kv_mount
   name  = "keycloak/clients/${each.key}"
@@ -109,7 +110,8 @@ module "realm" {
 
   # svc-pipeline: grupo do service account do pipeline (principal role no Polaris, SEG-05).
   # svc-smoke: service account dos testes de integração (escreve em raw, bronze e silver; não em gold).
-  groups = ["analyst-vendas", "steward", "data-eng", "platform-admin", "svc-pipeline", "svc-smoke"]
+  # svc-trino: service account com que o Trino lê o catálogo (só leitura, ADR 0005).
+  groups = ["analyst-vendas", "steward", "data-eng", "platform-admin", "svc-pipeline", "svc-smoke", "svc-trino"]
   users = {
     for u, cfg in local.demo_users : u => merge(cfg, {
       password = data.vault_kv_secret_v2.demo_user[u].data["password"]
@@ -120,6 +122,16 @@ module "realm" {
       root_url      = local.argocd
       redirect_uris = ["${local.argocd}/auth/callback"]
       secret        = data.vault_kv_secret_v2.argocd_client.data["clientSecret"]
+      # O Trino aceita access token sem aud: todo client do realm declara a sua audiência, para
+      # que um token emitido para outro serviço não sirva no Trino (ADR 0005).
+      audiences = ["argocd"]
+    }
+    # Login de usuários no Trino (RF-08, SEG-02): UI, CLI e JDBC passam pelo mesmo callback.
+    trino = {
+      root_url      = local.trino
+      redirect_uris = ["${local.trino}/oauth2/callback", "${local.trino}/ui/logout/logout.html"]
+      secret        = data.vault_kv_secret_v2.keycloak_client["trino"].data["clientSecret"]
+      audiences     = ["trino"]
     }
     # PyIceberg/notebooks com o token do próprio usuário (RF-16); aud=polaris para o catálogo.
     # Redirect só para localhost (callback local do cliente Python).
@@ -142,6 +154,12 @@ module "realm" {
     svc-smoke = {
       secret    = data.vault_kv_secret_v2.keycloak_client["svc-smoke"].data["clientSecret"]
       group     = "svc-smoke"
+      audiences = ["polaris"]
+    }
+    # Trino -> Polaris: principal role svc-trino, só leitura em bronze, silver e gold.
+    svc-trino = {
+      secret    = data.vault_kv_secret_v2.keycloak_client["svc-trino"].data["clientSecret"]
+      group     = "svc-trino"
       audiences = ["polaris"]
     }
   }

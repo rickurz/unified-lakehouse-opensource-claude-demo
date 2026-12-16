@@ -1,0 +1,47 @@
+# Referência para Prod (não testada no projeto; ver docs/aws.md, F9). Coordinator dedicado e três
+# workers fixos: o autoscaling espera o encerramento gracioso dos workers, que no chart usa HTTP sem
+# login, recusado aqui (decidir na F9). S3 pelo endpoint da AWS, só com credenciais vendidas pelo Polaris.
+lakehouse:
+  issuer: https://keycloak.lakehouse.example.com/realms/lakehouse
+
+server:
+  workers: 3
+  # Só no coordinator: num worker essas chaves seriam desconhecidas e o Trino não subiria.
+  coordinatorExtraConfig: |
+    http-server.authentication.oauth2.issuer=https://keycloak.lakehouse.example.com/realms/lakehouse
+    http-server.authentication.oauth2.client-id=trino
+    http-server.authentication.oauth2.client-secret=${ENV:TRINO_OIDC_CLIENT_SECRET}
+    http-server.authentication.oauth2.principal-field=preferred_username
+    http-server.authentication.oauth2.oidc.use-userinfo-endpoint=false
+    web-ui.authentication.type=oauth2
+  config:
+    query:
+      maxMemory: 60GB
+
+coordinator:
+  config:
+    query:
+      maxMemoryPerNode: 10GB
+  jvm:
+    maxHeapSize: 24G
+  resources:
+    requests: { cpu: "4", memory: 32Gi }
+    limits: { cpu: "8", memory: 32Gi }
+
+worker:
+  config:
+    query:
+      maxMemoryPerNode: 24GB
+  jvm:
+    maxHeapSize: 48G
+  resources:
+    requests: { cpu: "8", memory: 64Gi }
+    limits: { cpu: "16", memory: 64Gi }
+
+gateway:
+  enabled: true
+  parentRefs:
+    - { name: lakehouse, namespace: envoy-gateway-system, sectionName: https }
+  hostnames: [trino.lakehouse.example.com]
+  rules:
+    - path: { type: PathPrefix, value: / }

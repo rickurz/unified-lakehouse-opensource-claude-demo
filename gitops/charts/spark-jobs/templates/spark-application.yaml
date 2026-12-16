@@ -1,0 +1,71 @@
+{{- if .Values.components.job }}
+{{- $job := .Values.job }}
+{{- if not (contains "@sha256:" $job.image) }}{{ fail "job.image é obrigatória e precisa de digest (scripts/images/build.sh spark)" }}{{ end }}
+apiVersion: spark.apache.org/v1
+kind: SparkApplication
+metadata:
+  name: {{ $job.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "spark-jobs.labels" . | nindent 4 }}
+spec:
+  pyFiles: {{ $job.mainFile | quote }}
+  {{- with $job.args }}
+  driverArgs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  runtimeVersions:
+    sparkVersion: {{ $job.sparkVersion | quote }}
+  applicationTolerations:
+    # Mantém driver e executors concluídos: o cenário 1 lê o log e confere os pods.
+    resourceRetainPolicy: Always
+    restartConfig:
+      restartPolicy: Never
+  sparkConf:
+    spark.kubernetes.container.image: {{ $job.image | quote }}
+    spark.kubernetes.container.image.pullPolicy: IfNotPresent
+    spark.kubernetes.authenticate.driver.serviceAccountName: {{ $job.serviceAccount | quote }}
+    spark.kubernetes.driver.podTemplateContainerName: spark-kubernetes-driver
+    spark.kubernetes.executor.podTemplateContainerName: spark-kubernetes-executor
+    spark.kubernetes.driver.request.cores: {{ $job.driver.cpuRequest | quote }}
+    spark.kubernetes.driver.limit.cores: {{ $job.driver.cpuLimit | quote }}
+    spark.kubernetes.executor.request.cores: {{ $job.executor.cpuRequest | quote }}
+    spark.kubernetes.executor.limit.cores: {{ $job.executor.cpuLimit | quote }}
+    spark.driver.memory: {{ $job.driver.memory | quote }}
+    spark.executor.memory: {{ $job.executor.memory | quote }}
+    spark.executor.instances: {{ $job.executor.instances | quote }}
+    spark.executor.cores: "1"
+    spark.kubernetes.executor.deleteOnTermination: "false"
+    # Driver e executors se autenticam e cifram o RPC: o driver entrega a configuração do catálogo
+    # (com a credencial OIDC) a quem se registra como executor.
+    spark.authenticate: "true"
+    spark.network.crypto.enabled: "true"
+    spark.sql.shuffle.partitions: "2"
+    spark.sql.session.timeZone: UTC
+    {{- if $job.trustStore.secret }}
+    spark.driver.extraJavaOptions: "-Djavax.net.ssl.trustStore=/etc/lakehouse-ca/truststore.p12 -Djavax.net.ssl.trustStorePassword={{ $job.trustStore.password }}"
+    spark.executor.extraJavaOptions: "-Djavax.net.ssl.trustStore=/etc/lakehouse-ca/truststore.p12 -Djavax.net.ssl.trustStorePassword={{ $job.trustStore.password }}"
+    {{- end }}
+    # O padrão do Spark não esconde "credential", nome usado pelo Iceberg.
+    spark.redaction.regex: "(?i)secret|password|token|credential|access[.]?key"
+    # Catálogo Iceberg REST (Polaris). O job acrescenta a credencial a partir do ambiente do driver;
+    # o acesso ao storage vem do Polaris (vended-credentials), nunca desta configuração.
+    spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
+    spark.sql.defaultCatalog: lakehouse
+    spark.sql.catalog.lakehouse: org.apache.iceberg.spark.SparkCatalog
+    spark.sql.catalog.lakehouse.type: rest
+    spark.sql.catalog.lakehouse.uri: {{ $job.catalog.uri | quote }}
+    spark.sql.catalog.lakehouse.warehouse: {{ $job.catalog.warehouse | quote }}
+    spark.sql.catalog.lakehouse.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    spark.sql.catalog.lakehouse.header.X-Iceberg-Access-Delegation: vended-credentials
+    spark.sql.catalog.lakehouse.rest.auth.type: oauth2
+    spark.sql.catalog.lakehouse.oauth2-server-uri: {{ required "job.catalog.tokenUrl é obrigatório" $job.catalog.tokenUrl | quote }}
+    spark.sql.catalog.lakehouse.scope: profile
+    spark.sql.catalog.lakehouse.token-exchange-enabled: "false"
+  driverSpec:
+    podTemplateSpec:
+      {{- include "spark-jobs.podTemplate" (dict "root" . "role" "driver") | nindent 6 }}
+  executorSpec:
+    podTemplateSpec:
+      {{- include "spark-jobs.podTemplate" (dict "root" . "role" "executor") | nindent 6 }}
+{{- end }}
