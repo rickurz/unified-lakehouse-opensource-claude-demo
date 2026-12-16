@@ -11,6 +11,7 @@ variables {
       root_url      = "https://argocd.lakehouse.localtest.me"
       redirect_uris = ["https://argocd.lakehouse.localtest.me/auth/callback"]
       secret        = uuid()
+      audiences     = ["argocd"]
     }
   }
 }
@@ -140,7 +141,7 @@ run "client_de_servico_em_grupo_humano_falha" {
 
   variables {
     service_clients = {
-      svc-pipeline = { secret = uuid(), group = "data-eng" }
+      svc-pipeline = { secret = uuid(), group = "data-eng", audiences = ["polaris"] }
     }
   }
 
@@ -152,9 +153,21 @@ run "client_de_servico_com_grupo_nao_declarado_falha" {
 
   variables {
     service_clients = {
-      svc-pipeline = { secret = uuid(), group = "svc-pipeline" }
+      svc-pipeline = { secret = uuid(), group = "svc-pipeline", audiences = ["polaris"] }
     }
   }
 
   expect_failures = [keycloak_openid_client.service]
+}
+
+run "client_sem_audiencia_falha" {
+  command = plan
+
+  variables {
+    service_clients = {
+      svc-pipeline = { secret = uuid(), group = "svc-pipeline", audiences = [] }
+    }
+  }
+
+  expect_failures = [var.service_clients]
 }

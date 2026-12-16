@@ -24,8 +24,10 @@ enabled:
   polaris-bootstrap: true # catálogo, roles e grants de governance/polaris (chart próprio)
   smoke-tests: true # rede do namespace dos testes de integração, só no Kind (chart próprio)
   trino: true
+  trino-access: true # regras de acesso, grupos e rede do Trino (chart próprio)
   opa: true
   spark-kubernetes-operator: true
+  spark-network: true # NetworkPolicies do namespace dos jobs (chart spark-jobs)
   superset: true
   valkey: true
   polaris-console: true

@@ -9,7 +9,7 @@
 {{-   if not $component }}{{ fail (printf "%s: componente %s ausente do versions.lock.yaml" $name $app.lockComponent) }}{{ end }}
 {{-   if not $component.pinned }}{{ fail (printf "%s: componente %s não está fixado (pinned: false)" $name $app.lockComponent) }}{{ end }}
 {{-   if $app.lockValues }}
-{{-     $lockValues = tpl $app.lockValues (dict "images" $component.images "Template" $.Template) | fromYaml }}
+{{-     $lockValues = tpl $app.lockValues (dict "images" $component.images "components" $.Values.components "Template" $.Template) | fromYaml }}
 {{-   end }}
 {{- end }}
 {{- /* Values do repositório fora de gitops/values (ex.: governance/polaris/*.yaml) vêm primeiro:

@@ -5,6 +5,8 @@
 # Regras do PRD que este arquivo materializa:
 #   - SEG-05: nenhum grupo humano escreve em gold; só o service account do pipeline (WAP na F6).
 #   - Cenário 5: o analista não lê raw (403 no loadTable) e não escreve em gold.
+#   - O Trino aplica as mesmas leituras por grupo: o chart trino-access gera as regras de acesso
+#     dele a partir de assignments e catalogRoles (até o OPA, F5; ADR 0005).
 #   - Nenhum humano recebe CATALOG_MANAGE_ACCESS: grants só mudam pelo Git (este arquivo, aplicado
 #     pelo job com o principal root). O platform-admin navega o catálogo; o polaris-console (F5)
 #     escreve em modo gitops (patch neste diretório) ou, em Dev, com o token do próprio usuário.
@@ -65,3 +67,6 @@ governance:
     analyst-vendas: [catalog_browser, silver_reader, gold_reader]
     svc-pipeline: [catalog_browser, raw_writer, bronze_writer, silver_writer, gold_writer]
     svc-smoke: [catalog_browser, raw_writer, bronze_writer, silver_writer]
+    # Só leitura e sem raw: nem um erro nas regras do Trino libera escrita ou raw. É também o teto
+    # das regras por usuário que o chart trino-access gera deste arquivo.
+    svc-trino: [catalog_browser, bronze_reader, silver_reader, gold_reader]

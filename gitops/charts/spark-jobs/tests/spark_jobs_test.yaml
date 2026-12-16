@@ -1,0 +1,74 @@
+suite: jobs Spark do lakehouse
+release:
+  name: spark-jobs
+  namespace: spark
+tests:
+  - it: por padrão (Argo CD) não publica nenhum job
+    template: templates/spark-application.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: saída só para Polaris, storage e IdP
+    template: templates/network-policy.yaml
+    values:
+      - ../../../values/dev/spark-network.yaml
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value: {}
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+
+  - it: job exige imagem por digest
+    template: templates/spark-application.yaml
+    set:
+      components.job: true
+      job.image: localhost:5001/lakehouse/spark:abc
+    asserts:
+      - failedTemplate:
+          errorPattern: precisa de digest
+
+  - it: credencial do svc-pipeline só no driver; pods restritos; storage só por vended credentials
+    template: templates/spark-application.yaml
+    set:
+      components.job: true
+      job.image: localhost:5001/lakehouse/spark@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      job.catalog.tokenUrl: https://keycloak.example/token
+    asserts:
+      - equal:
+          path: spec.driverSpec.podTemplateSpec.spec.containers[0].env[1].valueFrom.secretKeyRef.name
+          value: spark-svc-pipeline
+      - notExists:
+          path: spec.executorSpec.podTemplateSpec.spec.containers[0].env
+      - equal:
+          path: spec.executorSpec.podTemplateSpec.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.driverSpec.podTemplateSpec.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.sparkConf["spark.sql.catalog.lakehouse.header.X-Iceberg-Access-Delegation"]
+          value: vended-credentials
+      - equal:
+          path: spec.sparkConf["spark.authenticate"]
+          value: "true"
+      - notExists:
+          path: spec.sparkConf["spark.sql.catalog.lakehouse.credential"]
+      - notExists:
+          path: spec.sparkConf["spark.sql.catalog.lakehouse.s3.access-key-id"]
+      - notExists:
+          path: spec.driverArgs
+
+  - it: argumentos do job chegam ao driver (make reset-data)
+    template: templates/spark-application.yaml
+    set:
+      components.job: true
+      job.image: localhost:5001/lakehouse/spark@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      job.catalog.tokenUrl: https://keycloak.example/token
+      job.args: [--reset]
+    asserts:
+      - equal:
+          path: spec.driverArgs
+          value: [--reset]

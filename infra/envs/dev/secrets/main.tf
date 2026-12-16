@@ -81,6 +81,10 @@ module "openbao_config" {
     # chave S3 (chamador do STS); o smoke lê só os secrets dos clients que usa.
     polaris       = ["polaris/*", "seaweedfs/s3-polaris"]
     "smoke-tests" = ["keycloak/clients/svc-smoke", "keycloak/clients/pyiceberg"]
+    # F4 (ADR 0005): o Trino lê o client de login, o service account com que fala com o Polaris e
+    # o segredo interno; os jobs Spark, só o service account do pipeline. Nenhum lê seaweedfs/*.
+    trino = ["trino/*", "keycloak/clients/trino", "keycloak/clients/svc-trino"]
+    spark = ["keycloak/clients/svc-pipeline"]
   }
 }
 
@@ -211,10 +215,10 @@ resource "vault_kv_secret_v2" "polaris_token_broker" {
   })
 }
 
-# Clients OIDC que chamam o Polaris: svc-pipeline (client credentials, SEG-03) e pyiceberg
-# (authorization code com o token do usuário, RF-16). A stack config cria os clients no Keycloak.
+# Clients OIDC: os que chamam o Polaris (svc-* com client credentials, SEG-03; pyiceberg com o
+# token do usuário, RF-16) e o de login do Trino (RF-08). A stack config os cria no Keycloak.
 resource "random_password" "keycloak_client" {
-  for_each = toset(["svc-pipeline", "svc-smoke", "pyiceberg"])
+  for_each = toset(["svc-pipeline", "svc-smoke", "svc-trino", "pyiceberg", "trino"])
 
   length  = 40
   special = false
@@ -228,5 +232,22 @@ resource "vault_kv_secret_v2" "keycloak_client" {
   data_json = jsonencode({
     clientId     = each.key
     clientSecret = each.value.result
+  })
+}
+
+# --- F4 · Engines (ADR 0005) ----------------------------------------------------------------
+
+# Segredo da comunicação interna do Trino (coordinator e workers): obrigatório com autenticação
+# ligada; também deriva a chave do estado do login OAuth2.
+resource "random_password" "trino_internal" {
+  length  = 64
+  special = false
+}
+
+resource "vault_kv_secret_v2" "trino_internal" {
+  mount = module.openbao_config.kv_mount
+  name  = "trino/internal"
+  data_json = jsonencode({
+    sharedSecret = random_password.trino_internal.result
   })
 }

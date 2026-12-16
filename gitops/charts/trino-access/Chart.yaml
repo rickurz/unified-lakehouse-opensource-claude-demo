@@ -1,0 +1,7 @@
+apiVersion: v2
+name: trino-access
+description: >-
+  Acesso ao Trino (ADR 0005): regras por grupo geradas de governance/polaris/*.yaml, mapa de grupos,
+  receptor do log de auditoria de queries, ServiceAccount e NetworkPolicy do namespace trino.
+type: application
+version: 0.1.0

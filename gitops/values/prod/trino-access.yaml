@@ -1,0 +1,16 @@
+# Referência para Prod (F9): ajuste o CIDR à VPC do módulo aws-network.
+network:
+  egress:
+    - name: polaris (catálogo Iceberg REST)
+      namespace: polaris
+      podSelector: { app.kubernetes.io/name: polaris }
+      port: 8181
+    - name: Gateway interno (IdP)
+      namespace: envoy-gateway-system
+      podSelector:
+        app.kubernetes.io/component: proxy
+        app.kubernetes.io/managed-by: envoy-gateway
+      port: 10443
+    - name: endpoint do S3 (HTTPS) na VPC
+      cidr: 10.0.0.0/16
+      port: 443

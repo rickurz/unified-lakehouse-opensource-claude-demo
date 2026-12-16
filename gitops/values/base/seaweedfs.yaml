@@ -11,7 +11,7 @@ filer: { enabled: false }
 sftp: { enabled: false }
 
 # Entrada no gateway S3 (8333) além do próprio namespace: o Polaris (STS e metadados) e os pods
-# de smoke que leem com credenciais temporárias (cenário 6). Engines (Trino, Spark) entram na F4.
+# de smoke, o Trino e os jobs Spark, que leem e gravam com credenciais temporárias (cenário 6).
 # A saída continua com o default-deny do k8s-base (DNS e mesmo namespace).
 networkPolicy:
   enabled: true
@@ -23,6 +23,12 @@ networkPolicy:
             matchLabels: { app.kubernetes.io/name: polaris }
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: smoke-tests }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: trino }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: trino }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: spark }
       ports:
         - { protocol: TCP, port: 8333 }
 

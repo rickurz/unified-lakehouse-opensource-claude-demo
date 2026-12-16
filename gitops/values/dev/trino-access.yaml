@@ -1,0 +1,17 @@
+# Dev (Kind): destinos do Trino.
+network:
+  egress:
+    - name: polaris (catálogo Iceberg REST)
+      namespace: polaris
+      podSelector: { app.kubernetes.io/name: polaris }
+      port: 8181
+    - name: seaweedfs (S3, com credenciais temporárias do Polaris)
+      namespace: seaweedfs
+      podSelector: { app.kubernetes.io/component: seaweedfs-all-in-one }
+      port: 8333
+    - name: keycloak pela URL pública (Gateway, rewrite do CoreDNS)
+      namespace: envoy-gateway-system
+      podSelector:
+        app.kubernetes.io/component: proxy
+        app.kubernetes.io/managed-by: envoy-gateway
+      port: 10443

@@ -1,0 +1,29 @@
+# Apache Spark Kubernetes Operator (chart oficial 1.9.0), no namespace spark-operator. Só age no
+# namespace spark: Role em vez de ClusterRole, para o operador e para os jobs (ADR 0005).
+operatorRbac:
+  clusterRole: { create: false }
+  clusterRoleBinding: { create: false }
+  role: { create: true }
+  roleBinding: { create: true }
+  configManagement: { create: false }
+
+workloadResources:
+  namespaces:
+    create: false # criado pelo k8s-base, com PSA restricted e default-deny
+    data: [spark]
+  serviceAccount: { create: true, name: spark }
+  role: { create: true }
+  clusterRole: { create: false }
+
+operatorDeployment:
+  operatorPod:
+    securityContext:
+      runAsNonRoot: true
+      fsGroup: 185
+      seccompProfile: { type: RuntimeDefault }
+    operatorContainer:
+      # Os padrões reservam 80% de 2 Gi já na subida (AlwaysPreTouch): demais para o Kind (RNF-11).
+      jvmArgs: "-Dfile.encoding=UTF8 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC -XX:MaxRAMPercentage=60 -XX:+UseCompactObjectHeaders"
+      resources:
+        requests: { cpu: 100m, memory: 384Mi, ephemeral-storage: 128Mi }
+        limits: { cpu: "1", memory: 640Mi, ephemeral-storage: 1Gi }

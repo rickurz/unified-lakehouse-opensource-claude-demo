@@ -90,6 +90,11 @@ module "k8s_base" {
     # F3: catálogo e testes de integração (ADR 0004).
     "polaris"     = {}
     "smoke-tests" = {} # pods efêmeros do make smoke (PyIceberg)
+    # F4: engines (ADR 0005). O operador e os jobs ficam em namespaces separados: o operador só
+    # tem Role no namespace dos jobs, e o secret do svc-pipeline só existe lá.
+    "trino"          = {}
+    "spark-operator" = { allow_apiserver_egress = true }
+    "spark"          = { allow_apiserver_egress = true } # o driver cria os executors
   }
   gateway_dns = {
     domain  = var.base_domain
@@ -148,7 +153,7 @@ module "argocd" {
   extra_ca_configmap = "lakehouse-dev-ca"
   oidc_group_roles = {
     "platform-admin" = "role:admin"
-    "data-eng"       = "role:readonly"
+    "data-eng"       = "role:viewer"
   }
   gateway_egress = { namespace = "envoy-gateway-system", port = 10443 }
 

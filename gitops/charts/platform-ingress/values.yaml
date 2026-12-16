@@ -11,7 +11,12 @@ tls:
   secretName: lakehouse-wildcard-tls
   # Namespaces que recebem o Secret lakehouse-dev-ca-bundle (ca.crt da CA de Dev), só com devCA:
   # clientes que chamam a URL pública de dentro do cluster (ex.: Polaris -> Keycloak, ADR 0004).
-  caBundleNamespaces: [polaris, smoke-tests]
+  caBundleNamespaces: [polaris, smoke-tests, trino, spark]
+  # Destes, os que também recebem a CA como truststore Java (truststore.p12 no mesmo Secret): o
+  # cliente OAuth2 do Iceberg em Trino e Spark só lê o truststore da JVM (ADR 0005). A senha só
+  # satisfaz o formato PKCS#12: o conteúdo é o certificado público da CA.
+  javaTrustStoreNamespaces: [trino, spark]
+  javaTrustStorePassword: changeit
 
 gateway:
   name: lakehouse
@@ -71,6 +76,17 @@ routes:
     targetPort: 8181
     podSelector:
       app.kubernetes.io/name: polaris
+  # F4: Trino (UI, CLI e JDBC com login OIDC). TLS termina no Gateway.
+  - name: trino
+    host: trino
+    namespace: trino
+    service: trino
+    ownRoute: true
+    port: 8080
+    targetPort: 8080
+    podSelector:
+      app.kubernetes.io/name: trino
+      app.kubernetes.io/component: coordinator
 
 # Pods que chegam ao Gateway por dentro do cluster (URL pública via rewrite do CoreDNS), na
 # porta HTTPS do proxy. Ex.: argocd-server validando o emissor OIDC do Keycloak.
@@ -84,4 +100,10 @@ internalClients:
     podSelector:
       app.kubernetes.io/name: polaris
   - namespace: smoke-tests
+    podSelector: {}
+  # F4: Trino valida logins e, como os jobs Spark, pega tokens no Keycloak para o Polaris.
+  - namespace: trino
+    podSelector:
+      app.kubernetes.io/name: trino
+  - namespace: spark
     podSelector: {}

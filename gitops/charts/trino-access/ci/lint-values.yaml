@@ -1,0 +1,8 @@
+# Só para lint/renderização local (scripts/lint/static.sh); no cluster vem de governance/polaris.
+governance:
+  catalog: { name: lakehouse, prefix: lakehouse, namespaces: [raw, silver] }
+  principalRoles: [steward, svc-trino]
+  principals: { sergio.steward: [steward], service-account-svc-trino: [svc-trino] }
+  privilegeSets: { read: [TABLE_READ_DATA] }
+  catalogRoles: { silver_reader: [{ namespace: silver, set: read }] }
+  assignments: { steward: [silver_reader], svc-trino: [silver_reader] }

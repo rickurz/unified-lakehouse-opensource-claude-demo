@@ -1,0 +1,36 @@
+{{- if .Values.components.network }}
+# Saída dos jobs (driver e executors): só Polaris, storage (com credencial vendida) e IdP. O
+# k8s-base já libera DNS, o próprio namespace (driver e executors) e o kube-apiserver.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: spark-jobs-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "spark-jobs.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  {{- if .Values.network.egress }}
+  egress:
+    {{- range .Values.network.egress }}
+    # {{ .name }}
+    - to:
+        {{- if .cidr }}
+        - ipBlock:
+            cidr: {{ .cidr }}
+        {{- else }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "network.egress[].namespace (ou cidr)" .namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml (required "network.egress[].podSelector" .podSelector) | nindent 14 }}
+        {{- end }}
+      ports:
+        - { port: {{ .port }}, protocol: TCP }
+    {{- end }}
+  {{- else }}
+  egress: []
+  {{- end }}
+{{- end }}

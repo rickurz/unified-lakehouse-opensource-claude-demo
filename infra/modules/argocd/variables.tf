@@ -108,12 +108,12 @@ variable "local_admin_enabled" {
 
 variable "oidc_group_roles" {
   type        = map(string)
-  description = "Grupo do Keycloak (claim groups) -> papel do Argo CD (role:admin ou role:readonly). Grupos fora do mapa não têm acesso."
+  description = "Grupo do Keycloak (claim groups) -> papel do Argo CD: role:admin ou role:viewer (leitura, sem logs de pod). Grupos fora do mapa não têm acesso."
   default     = {}
 
   validation {
-    condition     = alltrue([for r in values(var.oidc_group_roles) : contains(["role:admin", "role:readonly"], r)])
-    error_message = "oidc_group_roles aceita só role:admin ou role:readonly."
+    condition     = alltrue([for r in values(var.oidc_group_roles) : contains(["role:admin", "role:viewer"], r)])
+    error_message = "oidc_group_roles aceita só role:admin ou role:viewer."
   }
 }
 

@@ -66,4 +66,19 @@ for c in "${charts[@]}"; do
 done
 [ "${#charts[@]}" -gt 0 ] || step "helm: nenhum chart próprio ainda"
 
+# Charts oficiais das engines com os values do repositório (dev e prod). Chart e versão do lock.
+for name in trino spark-kubernetes-operator; do
+  chart="$(awk -v n="  $name:" '$0 == n { hit = 1; next } hit && /^  [a-z]/ { exit } hit' versions.lock.yaml)"
+  repo="$(grep -o -e 'https://[^"]*' <<<"$chart" | head -n 1)"
+  version="$(grep -o -e 'version: "[^"]*"' <<<"$chart" | head -n 1 | cut -d '"' -f 2)"
+  for env in dev prod; do
+    args=()
+    for f in "gitops/values/base/$name.yaml" "gitops/values/$env/$name.yaml"; do
+      [ -f "$f" ] && args+=(-f "$f")
+    done
+    step "helm template | kubeconform: $name $version ($env)"
+    helm template "$name" "$name" --repo "$repo" --version "$version" -n "$name" "${args[@]}" | scripts/lint/kubeconform.sh - || status=1
+  done
+done
+
 exit "$status"

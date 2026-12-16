@@ -1,0 +1,90 @@
+suite: regras de acesso do Trino a partir de governance/polaris
+release:
+  name: trino-access
+  namespace: trino
+values:
+  - ../../../../governance/polaris/catalog.yaml
+  - ../../../../governance/polaris/principals.yaml
+  - ../../../../governance/polaris/grants.yaml
+tests:
+  - it: cada grupo lê no Trino o que lê no Polaris, dentro do teto do svc-trino
+    template: templates/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["rules.json"]
+          pattern: '"group": "analyst-vendas",\s+"privileges": \[\s+"SELECT"\s+\],\s+"schema": "gold\|silver"'
+      - matchRegex:
+          path: data["rules.json"]
+          pattern: '"group": "steward",\s+"privileges": \[\s+"SELECT"\s+\],\s+"schema": "bronze\|gold\|silver"'
+      - matchRegex:
+          path: data["rules.json"]
+          pattern: '"group": "data-eng",\s+"privileges": \[\s+"SELECT"\s+\],\s+"schema": "bronze\|gold\|silver"'
+
+  - it: ninguém lê raw, escreve, possui objetos ou personifica outro usuário
+    template: templates/configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["rules.json"]
+          pattern: 'raw|INSERT|UPDATE|DELETE|OWNERSHIP|GRANT_SELECT|impersonation|"allow":\s*"all"|"owner":\s*true'
+
+  - it: platform-admin administra o Trino, mas não lê dados (sem grant de leitura no Polaris)
+    template: templates/configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["rules.json"]
+          pattern: '"catalog": "lakehouse",\s+"group": "platform-admin"'
+
+  - it: mapa de grupos vem dos principals humanos, sem service accounts
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data["group.txt"]
+          value: |
+            analyst-vendas:alice.analista
+            data-eng:eduardo.eng
+            platform-admin:ana.admin
+            steward:sergio.steward
+
+  - it: grupo que lê raw no Polaris continua sem raw no Trino (teto do svc-trino)
+    template: templates/configmap.yaml
+    set:
+      governance.assignments.analyst-vendas: [raw_reader]
+    asserts:
+      - notMatchRegex:
+          path: data["rules.json"]
+          pattern: '"group": "analyst-vendas"|"schema": "raw'
+
+  - it: falha se o svc-trino não lê nada
+    template: templates/configmap.yaml
+    set:
+      governance.assignments.svc-trino: [catalog_browser]
+    asserts:
+      - failedTemplate:
+          errorPattern: svc-trino não lê nenhum namespace
+
+  - it: falha sem um dos arquivos de governança
+    template: templates/configmap.yaml
+    set:
+      governance.assignments: null
+    asserts:
+      - failedTemplate:
+          errorPattern: governance.assignments é obrigatório
+
+  - it: ServiceAccount sem token montado
+    template: templates/serviceaccount.yaml
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: saída só para os destinos de Dev
+    template: templates/network-policy.yaml
+    values:
+      - ../../../values/dev/trino-access.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.podSelector.matchLabels
+          value: { app.kubernetes.io/name: trino }

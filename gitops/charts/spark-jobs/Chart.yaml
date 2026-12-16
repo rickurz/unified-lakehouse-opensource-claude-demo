@@ -1,0 +1,7 @@
+apiVersion: v2
+name: spark-jobs
+description: >-
+  Namespace dos jobs Spark (ADR 0005): NetworkPolicy dos jobs e o SparkApplication de ingestão do
+  cenário 1, que roda como svc-pipeline com credenciais de storage vendidas pelo Polaris.
+type: application
+version: 0.1.0

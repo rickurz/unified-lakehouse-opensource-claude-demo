@@ -82,6 +82,13 @@ spec:
     size: 256
     rotationPolicy: Always
   usages: [client auth]
+  {{- if has . ($.Values.tls.javaTrustStoreNamespaces | default list) }}
+  keystores:
+    pkcs12:
+      create: true
+      profile: Modern2023
+      password: {{ required "tls.javaTrustStorePassword é obrigatório" $.Values.tls.javaTrustStorePassword | quote }}
+  {{- end }}
   issuerRef:
     name: {{ $.Values.tls.issuerName }}
     kind: ClusterIssuer

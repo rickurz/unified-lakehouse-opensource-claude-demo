@@ -77,7 +77,9 @@ tofu_stack secrets apply -auto-approve \
   -var "kube_context=$KUBE_CONTEXT" \
   -var "openbao_addr=$OPENBAO_ADDR"
 
-"$ROOT/scripts/cluster/wait-argocd.sh"
+# O Trino lê as chaves do realm na subida e só fica Healthy depois da stack config (ADR 0005): aqui
+# espera só o que ela usa (Keycloak, rota pública e segredos); as demais apps, depois dela.
+"$ROOT/scripts/cluster/wait-argocd.sh" platform-ingress platform-secrets keycloak
 
 # CA de Dev para clientes no host (curl, navegador, provider do Keycloak).
 k -n cert-manager get secret lakehouse-dev-ca -o jsonpath='{.data.ca\.crt}' | base64 -d >"$CA_FILE"
@@ -94,6 +96,8 @@ openbao_forward_stop
 log "aguardando o argocd-server com a CA de Dev"
 k -n argocd rollout status deploy/argocd-server --timeout=300s >/dev/null
 
+"$ROOT/scripts/cluster/wait-argocd.sh"
+
 elapsed=$(($(date +%s) - started))
 log "cluster pronto em $((elapsed / 60))m$((elapsed % 60))s"
 printf '%s\n' "$elapsed" >"$WORK_DIR/up-seconds"
@@ -103,8 +107,10 @@ printf '%s\n' "$elapsed" >"$WORK_DIR/up-seconds"
 cat <<EOF
 
 Argo CD:   $(service_url argocd) (login pelo Keycloak)
+Trino:     $(service_url trino) (login pelo Keycloak)
 Keycloak:  $(service_url keycloak)/realms/lakehouse/account
 CA de Dev: $CA_FILE (confie nela no navegador ou use curl --cacert)
 kubectl:   kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT get pods -A
+Cenários:  make demo
 Usuários e senhas de demonstração: make credentials
 EOF
