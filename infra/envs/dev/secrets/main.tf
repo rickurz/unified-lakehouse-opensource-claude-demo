@@ -74,9 +74,13 @@ module "openbao_config" {
 
   consumers = {
     argocd    = ["argocd/*"]
-    keycloak  = ["keycloak/*", "postgres/roles/keycloak"]
+    keycloak  = ["keycloak/admin", "postgres/roles/keycloak"]
     postgres  = ["postgres/*"]
-    seaweedfs = ["seaweedfs/*"]
+    seaweedfs = ["seaweedfs/s3-config", "seaweedfs/iam-config", "seaweedfs/s3-polaris"]
+    # F3 (ADR 0004): o Polaris lê banco, credencial de bootstrap, chave dos tokens internos e a
+    # chave S3 (chamador do STS); o smoke lê só os secrets dos clients que usa.
+    polaris       = ["polaris/*", "seaweedfs/s3-polaris"]
+    "smoke-tests" = ["keycloak/clients/svc-smoke", "keycloak/clients/pyiceberg"]
   }
 }
 
@@ -150,5 +154,79 @@ resource "vault_kv_secret_v2" "demo_user" {
     username = each.key
     password = random_password.demo_user[each.key].result
     group    = each.value.group
+  })
+}
+
+# --- F3 · Catálogo Polaris (ADR 0004) -------------------------------------------------------
+
+# Conexão do Polaris ao banco polaris do Cluster CNPG (chart oficial: chaves username, password e
+# jdbcUrl). A senha é a mesma do role gerenciado pelo CNPG.
+resource "vault_kv_secret_v2" "polaris_db" {
+  mount = module.openbao_config.kv_mount
+  name  = "polaris/db"
+  data_json = jsonencode({
+    username = "polaris"
+    password = random_password.db_role["polaris"].result
+    # currentSchema na URL vale para o servidor e para o admin tool (bootstrap). sslmode=require:
+    # o CNPG serve TLS por padrão; verify-full (com a CA do CNPG montada) fica para a F9.
+    jdbcUrl = "jdbc:postgresql://lakehouse-pg-rw.postgres.svc.cluster.local:5432/polaris?currentSchema=polaris_schema&sslmode=require"
+  })
+}
+
+resource "random_password" "polaris_root" {
+  length  = 40
+  special = false
+}
+
+# Credencial de bootstrap do realm POLARIS (principal root, autenticação interna): usada só pelo
+# admin tool (bootstrap) e pelo job que aplica governance/polaris/*.yaml. Usuários e serviços
+# entram pelo Keycloak (SEG-04). credentials_yaml é o formato do --credentials-file do admin tool.
+resource "vault_kv_secret_v2" "polaris_root" {
+  mount = module.openbao_config.kv_mount
+  name  = "polaris/root"
+  data_json = jsonencode({
+    clientId     = "root"
+    clientSecret = random_password.polaris_root.result
+    credentials_yaml = yamlencode({
+      POLARIS = {
+        client-id     = "root"
+        client-secret = random_password.polaris_root.result
+      }
+    })
+  })
+}
+
+# Chave simétrica que assina os tokens internos do Polaris (só o root os usa). Fixa entre
+# reinícios do pod, ao contrário do par RSA aleatório que o chart gera sem secret.
+resource "random_password" "polaris_token_key" {
+  length  = 64
+  special = false
+}
+
+resource "vault_kv_secret_v2" "polaris_token_broker" {
+  mount = module.openbao_config.kv_mount
+  name  = "polaris/token-broker"
+  data_json = jsonencode({
+    symmetric_key = random_password.polaris_token_key.result
+  })
+}
+
+# Clients OIDC que chamam o Polaris: svc-pipeline (client credentials, SEG-03) e pyiceberg
+# (authorization code com o token do usuário, RF-16). A stack config cria os clients no Keycloak.
+resource "random_password" "keycloak_client" {
+  for_each = toset(["svc-pipeline", "svc-smoke", "pyiceberg"])
+
+  length  = 40
+  special = false
+}
+
+resource "vault_kv_secret_v2" "keycloak_client" {
+  for_each = random_password.keycloak_client
+
+  mount = module.openbao_config.kv_mount
+  name  = "keycloak/clients/${each.key}"
+  data_json = jsonencode({
+    clientId     = each.key
+    clientSecret = each.value.result
   })
 }

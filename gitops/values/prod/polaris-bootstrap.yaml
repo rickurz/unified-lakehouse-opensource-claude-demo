@@ -1,0 +1,9 @@
+# Referência para Prod (F9): bucket S3 e role do catálogo criados pelo módulo aws-storage, STS da
+# AWS (sem stsEndpoint), KMS ligado. Mesma interface do módulo seaweedfs-storage de Dev.
+storage:
+  bucket: lakehouse-prod-data
+  region: us-east-1
+  roleArn: arn:aws:iam::111122223333:role/polaris-catalog-lakehouse
+  externalId: lakehouse-polaris
+  pathStyleAccess: false
+  kmsUnavailable: false

@@ -1,0 +1,55 @@
+# Partes do chart. O app-of-apps usa o chart duas vezes: polaris-network (wave 3, só as
+# NetworkPolicies, antes do Polaris subir) e polaris-bootstrap (wave 4, só a governança).
+components:
+  network: true
+  governance: true
+
+# Reconciliação periódica (CronJob): desfaz drift feito à mão. Vazio desliga.
+reconcile:
+  schedule: "*/15 * * * *"
+
+# Imagem oficial do Python (library/python): preenchida pelo app-of-apps a partir do
+# versions.lock.yaml (componente python). O script usa só a biblioteca padrão.
+image: ""
+
+# Servidor Polaris (Service do chart oficial, release polaris) e credencial do principal root
+# (Secret polaris-root, ExternalSecret do platform-secrets: clientId e clientSecret).
+polaris:
+  url: http://polaris.polaris.svc.cluster.local:8181
+  realm: POLARIS
+  rootSecret: polaris-root
+  podSelector:
+    app.kubernetes.io/name: polaris
+  apiPort: 8181
+  # Tempo máximo que o job espera o Polaris responder (sobe na mesma wave).
+  waitSeconds: 600
+
+# Estado desejado: vem de governance/polaris/*.yaml (extraValueFiles da app no app-of-apps).
+governance: {}
+
+# Storage do catálogo, por ambiente (gitops/values/<env>/polaris-bootstrap.yaml): bucket, region,
+# endpoint, stsEndpoint, roleArn, pathStyleAccess, kmsUnavailable.
+storage: {}
+
+job:
+  backoffLimit: 4
+  activeDeadlineSeconds: 900
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 128Mi }
+
+# Rota pública do Polaris (mesmo Gateway do chart oficial): bloqueia os tokens internos.
+publicRoute:
+  blockInternalTokens: false
+  gatewayName: ""
+  gatewayNamespace: ""
+  sectionName: ""
+  hosts: []
+
+# NetworkPolicies do namespace polaris (o k8s-base já libera DNS e o próprio namespace).
+#   egress:  destinos do servidor Polaris (banco, storage/STS, IdP), por ambiente.
+#   clients: namespaces que chamam a API do Polaris na porta 8181 (além do Gateway, que tem regra
+#            própria no platform-ingress).
+network:
+  egress: []
+  clients: []

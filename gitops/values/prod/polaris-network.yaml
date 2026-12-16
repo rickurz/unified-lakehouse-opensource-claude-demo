@@ -1,0 +1,25 @@
+# Referência para Prod (F9): destinos fora do cluster por bloco de IPs da VPC (RDS e endpoints
+# de interface do STS e do S3). Ajuste os CIDRs à VPC do módulo aws-network.
+network:
+  egress:
+    - name: Gateway interno (IdP)
+      namespace: envoy-gateway-system
+      podSelector:
+        app.kubernetes.io/component: proxy
+        app.kubernetes.io/managed-by: envoy-gateway
+      port: 10443
+    - name: RDS (Postgres dos metadados) nas subnets privadas da VPC
+      cidr: 10.0.0.0/16
+      port: 5432
+    - name: endpoints de interface STS e S3 (HTTPS) na VPC
+      cidr: 10.0.0.0/16
+      port: 443
+  clients: []
+
+# Tokens internos do Polaris fora do Gateway (só o job de governança os usa, por dentro).
+publicRoute:
+  blockInternalTokens: true
+  gatewayName: lakehouse
+  gatewayNamespace: envoy-gateway-system
+  sectionName: https
+  hosts: [polaris.lakehouse.example.com]

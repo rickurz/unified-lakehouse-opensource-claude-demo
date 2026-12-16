@@ -15,7 +15,7 @@ Prova de conceito pública (Apache 2.0) do **Unified Lakehouse 100% open source*
 ## Decisões fechadas (só mudam com ADR)
 
 - Apache Iceberg (format-version 2 por padrão; v3 só por tabela, depois de validar Trino, Spark e PyIceberg) + **Apache Polaris** como catálogo Iceberg REST único.
-- Dev = Kind + SeaweedFS (sem STS, `stsUnavailable: true`, chaves estáticas só no Polaris) + CNPG. **Nunca MinIO, nunca imagens Bitnami**; use sempre imagens upstream oficiais.
+- Dev = Kind + SeaweedFS (STS do SeaweedFS com credential vending real, ADR 0004; a chave estática que chama o STS fica só no Polaris) + CNPG. **Nunca MinIO, nunca imagens Bitnami**; use sempre imagens upstream oficiais.
 - Só software com licença OSI. Versões fixadas em `versions.lock.yaml` (fixe a última patch estável, nunca abaixo do piso do PRD).
 - Testes só no Kind. Os módulos `aws-*` e `infra/envs/prod` são referência: `tofu validate`, `tflint`, `trivy config` e `tofu test` com `mock_provider`. **Nunca `apply` fora de `infra/envs/dev`, nunca comandos `aws`.**
 

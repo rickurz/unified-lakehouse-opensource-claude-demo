@@ -1,0 +1,46 @@
+# Dev (Kind): emissor OIDC pela URL pública do Keycloak (rewrite do CoreDNS para o Gateway) com a
+# CA de Dev no trust store do cliente OIDC, e publicação em https://polaris.lakehouse.localtest.me.
+
+# Chave do chamador do STS (polaris.storage.aws.*): a identidade estática do SeaweedFS, que só o
+# Polaris tem (ADR 0004). Prod não tem este bloco: EKS Pod Identity, sem chave.
+storage:
+  secret:
+    name: polaris-storage
+    awsAccessKeyId: awsAccessKeyId
+    awsSecretAccessKey: awsSecretAccessKey
+
+oidc:
+  authServeUrl: https://keycloak.lakehouse.localtest.me/realms/lakehouse
+
+advancedConfig:
+  # CA de Dev (Secret lakehouse-dev-ca-bundle, criado pelo platform-ingress) só para o cliente OIDC.
+  quarkus.oidc.tls.tls-configuration-name: lakehouse-dev-ca
+  quarkus.tls.lakehouse-dev-ca.trust-store.pem.certs: /deployments/dev-ca/ca.crt
+
+extraVolumeMounts:
+  - { name: dev-ca, mountPath: /deployments/dev-ca, readOnly: true }
+
+# As listas do Helm não se mesclam: repete os volumes do bootstrap (base) e soma a CA de Dev.
+extraVolumes:
+  - name: bootstrap-credentials
+    secret:
+      secretName: polaris-root
+      items:
+        - { key: credentials.yaml, path: credentials.yaml }
+  - name: bootstrap-tmp
+    emptyDir: { sizeLimit: 64Mi }
+  - name: dev-ca
+    secret:
+      secretName: lakehouse-dev-ca-bundle
+      items:
+        - { key: ca.crt, path: ca.crt }
+
+# A rota sobe com o Service (ownRoute no platform-ingress, que cuida do listener e das
+# NetworkPolicies do caminho Envoy -> Polaris). Endpoints de management (/q) não são publicados.
+httproute:
+  enabled: true
+  gatewayName: lakehouse
+  gatewayNamespace: envoy-gateway-system
+  sectionName: https
+  hosts:
+    - polaris.lakehouse.localtest.me

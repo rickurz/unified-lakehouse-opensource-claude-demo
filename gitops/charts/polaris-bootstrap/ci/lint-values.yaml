@@ -1,0 +1,22 @@
+# Só para lint/renderização local (scripts/lint/static.sh); no cluster vem do app-of-apps.
+image: docker.io/library/python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+governance:
+  catalog: { name: lakehouse, prefix: lakehouse, namespaces: [raw] }
+  principalRoles: [data-eng]
+  principals: { eduardo.eng: [data-eng] }
+  privilegeSets: { read: [TABLE_READ_DATA] }
+  catalogRoles: { raw_reader: [{ namespace: raw, set: read }] }
+  assignments: { data-eng: [raw_reader] }
+storage:
+  bucket: lakehouse-dev
+  region: us-east-1
+  endpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+  roleArn: arn:aws:iam::000000000000:role/polaris-catalog-lakehouse
+network:
+  egress:
+    - name: postgres
+      namespace: postgres
+      podSelector: { cnpg.io/cluster: lakehouse-pg }
+      port: 5432
+  clients:
+    - namespace: smoke-tests

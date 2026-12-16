@@ -1,0 +1,16 @@
+# Destinos permitidos aos pods de teste (o k8s-base já libera DNS e o próprio namespace).
+egress:
+  - name: polaris (API Iceberg REST e management)
+    namespace: polaris
+    podSelector: { app.kubernetes.io/name: polaris }
+    port: 8181
+  - name: seaweedfs (S3, com credenciais temporárias do Polaris)
+    namespace: seaweedfs
+    podSelector: { app.kubernetes.io/component: seaweedfs-all-in-one }
+    port: 8333
+  - name: gateway (Keycloak e Polaris pela URL pública)
+    namespace: envoy-gateway-system
+    podSelector:
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+    port: 10443

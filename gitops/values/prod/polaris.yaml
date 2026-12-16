@@ -1,0 +1,19 @@
+# Referência para Prod (não testada no projeto; ver docs/aws.md, F9). HA, IdP corporativo e
+# credenciais da AWS por EKS Pod Identity (role polaris-server, que só pode assumir as roles
+# polaris-catalog-*): nenhuma chave estática.
+replicaCount: 2
+
+oidc:
+  authServeUrl: https://keycloak.lakehouse.example.com/realms/lakehouse
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+httproute:
+  enabled: true
+  gatewayName: lakehouse
+  gatewayNamespace: envoy-gateway-system
+  sectionName: https
+  hosts:
+    - polaris.lakehouse.example.com

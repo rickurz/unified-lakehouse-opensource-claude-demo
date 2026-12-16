@@ -15,4 +15,6 @@ refreshInterval: 15m
 # (relativo ao kvMount). O namespace só lê o que a policy dele permite.
 # Os namespaces vêm dos values por ambiente: gitops/values/base/platform-secrets.yaml (comuns
 # a Dev e Prod) e gitops/values/dev/platform-secrets.yaml (postgres e seaweedfs, só no Kind).
+# `extraSecrets` soma secrets de um ambiente aos do base no mesmo namespace (listas do Helm não se
+# mesclam). Ex.: polaris tem root e token broker no base e banco e storage no Dev.
 namespaces: {}

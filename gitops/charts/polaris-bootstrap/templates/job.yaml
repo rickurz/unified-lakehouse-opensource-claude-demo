@@ -1,0 +1,44 @@
+{{- if .Values.components.governance }}
+{{- if not .Values.image }}{{ fail "image é obrigatório (vem do versions.lock.yaml, componente python)" }}{{ end }}
+# Aplica governance/polaris/*.yaml (idempotente). O nome leva o hash da configuração: cada mudança
+# no Git gera um Job novo e o Argo CD remove o anterior (prune). Se o Job esgotar as tentativas, o
+# CronJob abaixo reaplica no próximo horário (ou apague o Job e o selfHeal o recria).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "polaris-governance-%s" (include "polaris-bootstrap.hash" .) }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "polaris-bootstrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  backoffLimit: {{ .Values.job.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.job.activeDeadlineSeconds }}
+  template:
+    {{- include "polaris-bootstrap.podTemplate" . | nindent 4 }}
+{{- if .Values.reconcile.schedule }}
+---
+# Reconciliação periódica: desfaz grants e ligações feitos à mão (drift) sem esperar um commit, e
+# reexecuta se o Job acima tiver falhado. O log de cada execução lista o que foi revogado.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: polaris-governance-reconcile
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "polaris-bootstrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance-reconcile
+spec:
+  schedule: {{ .Values.reconcile.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: {{ .Values.job.activeDeadlineSeconds }}
+      template:
+        {{- include "polaris-bootstrap.podTemplate" (merge (dict "component" "governance-reconcile") .) | nindent 8 }}
+{{- end }}
+{{- end }}

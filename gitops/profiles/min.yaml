@@ -22,6 +22,9 @@ enabled:
   openbao: true
   external-secrets: true
   polaris: true
+  polaris-network: true # NetworkPolicies do namespace polaris (chart polaris-bootstrap, wave 3)
+  polaris-bootstrap: true # catálogo, roles e grants de governance/polaris (chart próprio)
+  smoke-tests: true # rede do namespace dos testes de integração, só no Kind (chart próprio)
   trino: true
   opa: true
   spark-kubernetes-operator: true

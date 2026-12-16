@@ -1,0 +1,18 @@
+# Só para os testes do job (pytest). O job em si roda com a biblioteca padrão do Python, sem
+# dependências (files/apply_governance.py, montado por ConfigMap na imagem oficial).
+[project]
+name = "polaris-bootstrap"
+version = "0.1.0"
+description = "Testes do aplicador de governance/polaris/*.yaml no Apache Polaris"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9", "pyyaml>=6.0.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.uv]
+package = false

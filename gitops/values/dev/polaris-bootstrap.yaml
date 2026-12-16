@@ -1,0 +1,10 @@
+# Dev (Kind): storage no SeaweedFS com STS próprio (ADR 0004). Os valores espelham os outputs do
+# módulo seaweedfs-storage (endpoint, region, bucket, sts_endpoint, sts_role_arn).
+storage:
+  bucket: lakehouse-dev
+  region: us-east-1
+  endpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+  stsEndpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+  roleArn: arn:aws:iam::000000000000:role/polaris-catalog-lakehouse
+  pathStyleAccess: true
+  kmsUnavailable: true

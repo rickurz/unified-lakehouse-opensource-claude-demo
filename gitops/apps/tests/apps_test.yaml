@@ -10,12 +10,12 @@ set:
 templates:
   - templates/applications.yaml
 tests:
-  - it: perfil min liga as apps da F1 e da F2
+  - it: perfil min liga as apps da F1 à F3
     values:
       - ../../profiles/min.yaml
     asserts:
       - hasDocuments:
-          count: 7
+          count: 11
       - equal:
           path: metadata.name
           value: cloudnative-pg
@@ -23,14 +23,14 @@ tests:
       - equal:
           path: metadata.name
           value: seaweedfs
-        documentIndex: 6
+        documentIndex: 9
 
-  - it: perfil full também gera as apps da F1 e da F2
+  - it: perfil full também gera as apps da F1 à F3
     values:
       - ../../profiles/full.yaml
     asserts:
       - hasDocuments:
-          count: 7
+          count: 11
 
   - it: componente desligado no perfil não gera Application
     values:
@@ -39,7 +39,7 @@ tests:
       enabled.platform-ingress: false
     asserts:
       - hasDocuments:
-          count: 6
+          count: 10
 
   - it: chart remoto usa versão e digest do versions.lock.yaml
     values:
@@ -135,7 +135,7 @@ tests:
       env: prod
     asserts:
       - hasDocuments:
-          count: 4
+          count: 7 # F1-F3 sem as apps só de Dev (cnpg, postgres, seaweedfs, smoke-tests)
       - notEqual:
           path: metadata.name
           value: seaweedfs
@@ -163,3 +163,65 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: git.revision é obrigatório
+
+  - it: Polaris e admin tool recebem as imagens fixadas (mesma versão)
+    values:
+      - ../../profiles/min.yaml
+    documentSelector:
+      path: metadata.name
+      value: polaris
+    asserts:
+      - equal:
+          path: spec.sources[0].targetRevision
+          value: "1.9.1"
+      - matchRegex:
+          path: spec.sources[0].helm.valuesObject.image.tag
+          pattern: "^1\\.9\\.1@sha256:[a-f0-9]{64}$"
+      - matchRegex:
+          path: spec.sources[0].helm.valuesObject.lakehouse.adminToolImage
+          pattern: "^docker\\.io/apache/polaris-admin-tool:1\\.9\\.1@sha256:[a-f0-9]{64}$"
+
+  - it: polaris-bootstrap lê governance/polaris/*.yaml antes dos values de ambiente (que prevalecem)
+    values:
+      - ../../profiles/min.yaml
+    documentSelector:
+      path: metadata.name
+      value: polaris-bootstrap
+    asserts:
+      - equal:
+          path: spec.source.helm.valueFiles
+          value:
+            - ../../../governance/polaris/catalog.yaml
+            - ../../../governance/polaris/principals.yaml
+            - ../../../governance/polaris/grants.yaml
+            - ../../../gitops/values/base/polaris-bootstrap.yaml
+            - ../../../gitops/values/dev/polaris-bootstrap.yaml
+      - equal:
+          path: spec.source.helm.valuesObject.components
+          value: { network: false, governance: true }
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "4"
+
+  - it: polaris-network sobe antes do Polaris, só com a parte de rede do chart
+    values:
+      - ../../profiles/min.yaml
+    documentSelector:
+      path: metadata.name
+      value: polaris-network
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "3"
+      - equal:
+          path: spec.source.helm.valuesObject.components
+          value: { network: true, governance: false }
+
+  - it: chart local fora de gitops/charts/<nome> é recusado (values relativos ao path)
+    values:
+      - ../../profiles/min.yaml
+    set:
+      catalog.smoke-tests.path: charts/smoke-tests
+    asserts:
+      - failedTemplate:
+          errorMessage: "smoke-tests: path de chart local deve ser gitops/charts/<nome> (os values são resolvidos a partir dele)"

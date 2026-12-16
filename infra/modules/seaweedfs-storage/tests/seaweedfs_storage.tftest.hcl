@@ -50,3 +50,57 @@ run "rejeita_bucket_invalido" {
 
   expect_failures = [var.bucket]
 }
+
+run "sts_so_o_polaris_assume_e_so_no_prefixo" {
+  command = plan
+
+  assert {
+    condition     = output.sts_role_arn == "arn:aws:iam::000000000000:role/polaris-catalog-lakehouse"
+    error_message = "A role do catálogo segue o nome da role IAM de Prod (polaris-catalog-<catalogo>)."
+  }
+
+  assert {
+    condition = (
+      jsondecode(jsondecode(vault_kv_secret_v2.iam_config.data_json).iam_json).roles[0].trustPolicy.Statement[0].Principal.AWS ==
+      "arn:aws:iam::000000000000:user/polaris"
+    )
+    error_message = "Só a identidade do Polaris pode assumir a role (cenário 6)."
+  }
+
+  assert {
+    condition     = jsondecode(jsondecode(vault_kv_secret_v2.iam_config.data_json).iam_json).policy.defaultEffect == "Deny"
+    error_message = "O IAM do SeaweedFS nega por padrão."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(jsondecode(vault_kv_secret_v2.iam_config.data_json).iam_json).policies[0].document.Statement : [
+        for r in s.Resource : startswith(r, "arn:aws:s3:::lakehouse-dev")
+      ]
+    ]))
+    error_message = "A policy da role só alcança o bucket do lakehouse."
+  }
+
+  assert {
+    condition = (
+      jsondecode(jsondecode(vault_kv_secret_v2.iam_config.data_json).iam_json).policies[0].document.Statement[0].Resource[0] ==
+      "arn:aws:s3:::lakehouse-dev/lakehouse/*"
+    )
+    error_message = "Leitura e escrita só no prefixo do catálogo."
+  }
+
+  assert {
+    condition     = jsondecode(jsondecode(vault_kv_secret_v2.iam_config.data_json).iam_json).roles[0].maxSessionDuration <= 3600
+    error_message = "Credenciais temporárias com TTL ≤ 1 h."
+  }
+}
+
+run "rejeita_ttl_acima_de_uma_hora" {
+  command = plan
+
+  variables {
+    session_duration = 7200
+  }
+
+  expect_failures = [var.session_duration]
+}

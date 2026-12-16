@@ -21,6 +21,8 @@ databases:
     clients: [keycloak]
   - name: polaris
     clients: [polaris]
+    # O Polaris não cria o schema (só as tabelas, no bootstrap): currentSchema do chart oficial.
+    schemas: [polaris_schema]
   - name: superset
     clients: [superset]
 

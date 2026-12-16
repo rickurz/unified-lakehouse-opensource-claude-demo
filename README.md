@@ -2,7 +2,7 @@
 
 Prova de conceito executável de um **lakehouse 100% open source com segurança e governança de ponta a ponta**: do login do usuário até o objeto no storage, toda leitura é autenticada, autorizada, mascarada quando preciso e auditada. Sobe em Kind e traz uma referência para produção na AWS.
 
-> **Estado:** em construção. As fases F1 (cluster Kind, Cilium, cert-manager, Envoy Gateway e Argo CD) e F2 (OpenBao + External Secrets, PostgreSQL com CloudNativePG, SeaweedFS e Keycloak com login OIDC no Argo CD) estão implementadas; o catálogo Polaris chega na F3. Acompanhe em [`docs/STATUS.md`](docs/STATUS.md).
+> **Estado:** em construção. As fases F1 (cluster Kind, Cilium, cert-manager, Envoy Gateway e Argo CD), F2 (OpenBao + External Secrets, PostgreSQL com CloudNativePG, SeaweedFS e Keycloak com login OIDC no Argo CD) e F3 (catálogo Apache Polaris com credential vending real pelo STS do SeaweedFS e grants declarados em `governance/polaris/`) estão implementadas; as engines chegam na F4. Acompanhe em [`docs/STATUS.md`](docs/STATUS.md).
 
 ## O que a demonstração prova
 

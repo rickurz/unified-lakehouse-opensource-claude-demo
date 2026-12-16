@@ -12,7 +12,11 @@
 {{-     $lockValues = tpl $app.lockValues (dict "images" $component.images "Template" $.Template) | fromYaml }}
 {{-   end }}
 {{- end }}
-{{- $valueFiles := list (printf "gitops/values/base/%s.yaml" $name) (printf "gitops/values/%s/%s.yaml" $.Values.env $name) }}
+{{- /* Values do repositório fora de gitops/values (ex.: governance/polaris/*.yaml) vêm primeiro:
+       os values de ambiente e os do lock sempre prevalecem sobre eles. */}}
+{{- $valueFiles := concat ($app.extraValueFiles | default list) (list (printf "gitops/values/base/%s.yaml" $name) (printf "gitops/values/%s/%s.yaml" $.Values.env $name)) }}
+{{- /* values: valores fixos da app no catálogo (ex.: liga só uma parte de um chart próprio). */}}
+{{- $lockValues = mustMergeOverwrite (deepCopy ($app.values | default dict)) $lockValues }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -49,6 +53,7 @@ spec:
       targetRevision: {{ $.Values.git.revision | quote }}
       ref: values
 {{- else if eq $app.source "local" }}
+{{-   if not (regexMatch "^gitops/charts/[^/]+$" ($app.path | default "")) }}{{ fail (printf "%s: path de chart local deve ser gitops/charts/<nome> (os values são resolvidos a partir dele)" $name) }}{{ end }}
   source:
     repoURL: {{ $.Values.git.repoURL | quote }}
     targetRevision: {{ $.Values.git.revision | quote }}
@@ -58,8 +63,8 @@ spec:
       ignoreMissingValueFiles: true
       valueFiles:
 {{- range $valueFiles }}
-        {{- /* Charts locais ficam em gitops/charts/<nome>: os values estão em ../../values/ */}}
-        - {{ . | replace "gitops/" "../../" }}
+        {{- /* Charts locais ficam em gitops/charts/<nome>: caminhos relativos à raiz do repositório. */}}
+        - {{ printf "../../../%s" . }}
 {{- end }}
 {{- with $lockValues }}
       valuesObject:

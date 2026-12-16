@@ -1,0 +1,127 @@
+# Apache Polaris (chart oficial 1.9.1): catálogo Iceberg REST único (RF-02), RBAC por principal
+# roles e credential vending (ADR 0004). A imagem do servidor e a do admin tool vêm do
+# versions.lock.yaml via app-of-apps (image.* e lakehouse.adminToolImage).
+replicaCount: 1
+
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  runAsNonRoot: true
+  runAsUser: 10000
+  runAsGroup: 10001
+  readOnlyRootFilesystem: true # o chart monta /tmp e os logs em emptyDir
+  capabilities: { drop: [ALL] }
+  seccompProfile: { type: RuntimeDefault }
+
+resources:
+  requests: { cpu: 250m, memory: 768Mi }
+  limits: { cpu: "1", memory: 1Gi }
+
+# O chart não tem startupProbe: a liveness espera a JVM (Quarkus sobe em ~10 s; o bootstrap do
+# realm roda antes, no init container).
+livenessProbe:
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  failureThreshold: 6
+readinessProbe:
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  failureThreshold: 12
+
+realmContext:
+  realms: [POLARIS]
+
+features:
+  SUPPORTED_CATALOG_STORAGE_TYPES: [S3]
+
+# Metadados no Postgres. Secret polaris-db (ExternalSecret): username, password e jdbcUrl.
+# O schema polaris_schema é criado pelo CNPG (Dev) ou pelo DBA (Prod); as tabelas, pelo bootstrap.
+persistence:
+  type: relational-jdbc
+  relationalJdbc:
+    secret:
+      name: polaris-db
+    additionalProperties:
+      currentSchema: polaris_schema
+
+# mixed: usuários e serviços pelo Keycloak (SEG-04); autenticação interna só para o principal root
+# (bootstrap e job de governança). Tokens internos assinados com chave simétrica estável.
+authentication:
+  type: mixed
+  tokenBroker:
+    type: symmetric-key
+    maxTokenGeneration: PT1H
+    secret:
+      name: polaris-token-broker
+      symmetricKey:
+        secretKey: symmetric.key
+
+# Mapeamento do token do Keycloak: preferred_username -> principal; groups -> principal roles.
+# Só grupos conhecidos viram role (o resto é ignorado); o principal precisa ter a role atribuída
+# em governance/polaris/principals.yaml, senão o token é recusado (fail-closed).
+oidc:
+  client:
+    id: polaris
+  principalMapper:
+    nameClaimPath: preferred_username
+  principalRolesMapper:
+    rolesClaimPath: groups
+    filter: "^(platform-admin|data-eng|steward|analyst-[a-z0-9-]+|svc-[a-z0-9-]+)$"
+    mappings:
+      - regex: "^(.*)$"
+        replacement: "PRINCIPAL_ROLE:$1"
+
+advancedConfig:
+  quarkus.http.access-log.enabled: true
+  # O token precisa ter sido emitido para o Polaris (mapper de audiência no Keycloak).
+  quarkus.oidc.token.audience: polaris
+  quarkus.oidc.application-type: service
+
+# ServiceMonitor entra com o kube-prometheus-stack (F5); sem as CRDs o sync falharia.
+serviceMonitor:
+  enabled: false
+
+# Bootstrap do realm POLARIS (cria as tabelas e o principal root) antes do servidor subir, com o
+# admin tool da mesma versão. Idempotente: num realm já criado, só avisa e sai com 0. A credencial
+# vem de arquivo (Secret polaris-root), nunca da linha de comando.
+lakehouse:
+  adminToolImage: ""
+extraInitContainers:
+  - name: bootstrap-realm
+    image: "{{ .Values.lakehouse.adminToolImage }}"
+    imagePullPolicy: IfNotPresent
+    args: ["bootstrap", "--credentials-file=/bootstrap/credentials.yaml"]
+    env:
+      - { name: POLARIS_PERSISTENCE_TYPE, value: relational-jdbc }
+      - name: QUARKUS_DATASOURCE_USERNAME
+        valueFrom: { secretKeyRef: { name: polaris-db, key: username } }
+      - name: QUARKUS_DATASOURCE_PASSWORD
+        valueFrom: { secretKeyRef: { name: polaris-db, key: password } }
+      - name: QUARKUS_DATASOURCE_JDBC_URL
+        valueFrom: { secretKeyRef: { name: polaris-db, key: jdbcUrl } }
+      - { name: JAVA_OPTS_APPEND, value: "-XX:MaxRAMPercentage=75" }
+    securityContext:
+      allowPrivilegeEscalation: false
+      runAsNonRoot: true
+      runAsUser: 10000
+      runAsGroup: 10001
+      readOnlyRootFilesystem: true
+      capabilities: { drop: [ALL] }
+      seccompProfile: { type: RuntimeDefault }
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    volumeMounts:
+      - { name: bootstrap-credentials, mountPath: /bootstrap, readOnly: true }
+      - { name: bootstrap-tmp, mountPath: /tmp }
+extraVolumes:
+  - name: bootstrap-credentials
+    secret:
+      secretName: polaris-root
+      items:
+        - { key: credentials.yaml, path: credentials.yaml }
+  - name: bootstrap-tmp
+    emptyDir: { sizeLimit: 64Mi }
