@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from lakehouse_demo.trino import acao_do_formulario, desafio
+from lakehouse_demo.trino import acao_do_formulario, causas, desafio
 
 
 def test_desafio_de_login_externo() -> None:
@@ -29,3 +29,17 @@ def test_acao_do_formulario_desfaz_o_escape_html() -> None:
 def test_pagina_sem_formulario() -> None:
     with pytest.raises(AssertionError):
         acao_do_formulario("<html>erro</html>")
+
+
+def test_causas_do_erro_da_mais_externa_a_raiz() -> None:
+    falha = {
+        "type": "TrinoException",
+        "message": "Failed to load table",
+        "cause": {
+            "type": "RuntimeException",
+            "message": None,
+            "cause": {"type": "ForbiddenException", "message": "not authorized"},
+        },
+    }
+    assert causas(falha) == ("RuntimeException", "not authorized")
+    assert causas(None) == ()

@@ -39,9 +39,9 @@ def admin() -> Trino:
     return Trino("ana.admin")
 
 
-def negada(trino: Trino, sql: str) -> ErroTrino:
+def negada(trino: Trino, sql: str, **cabecalhos: str) -> ErroTrino:
     with pytest.raises(ErroTrino) as erro:
-        trino.query(sql)
+        trino.query(sql, **cabecalhos)
     assert erro.value.nome == "PERMISSION_DENIED", str(erro.value)
     return erro.value
 
@@ -55,7 +55,12 @@ def test_nao_personifica_outro_usuario(alice: Trino) -> None:
     with pytest.raises(ErroTrino) as erro:
         alice.query("SELECT 1", **{"X-Trino-User": "ana.admin"})
     assert "impersonate" in str(erro.value).lower()
-    negada(alice, "SET SESSION AUTHORIZATION 'ana.admin'")
+    # Sem declarar a capacidade, o Trino recusa antes de conferir a permissão.
+    negada(
+        alice,
+        "SET SESSION AUTHORIZATION 'ana.admin'",
+        **{"X-Trino-Client-Capabilities": "SESSION_AUTHORIZATION"},
+    )
 
 
 def test_analista_le_silver_e_nao_bronze(alice: Trino, steward: Trino) -> None:
@@ -70,9 +75,9 @@ def test_ninguem_le_raw(engenheiro: Trino) -> None:
     """O data-eng lê raw no Polaris, mas não pelo Trino: o svc-trino não tem esse grant."""
     with pytest.raises(ErroTrino) as erro:
         engenheiro.query(f"SELECT count(*) AS n FROM lakehouse.raw.{RAW}")
-    assert re.search(
-        "denied|forbidden|not authorized", str(erro.value), re.IGNORECASE
-    ), str(erro.value)
+    assert re.search("forbidden|not authorized", str(erro.value), re.IGNORECASE), str(
+        erro.value
+    )
 
 
 def test_ninguem_escreve_pelo_trino(engenheiro: Trino) -> None:

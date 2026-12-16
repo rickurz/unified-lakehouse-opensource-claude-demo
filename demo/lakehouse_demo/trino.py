@@ -21,10 +21,15 @@ FORMULARIO = re.compile(r'action="([^"]*login-actions/authenticate[^"]*)"')
 
 
 class ErroTrino(Exception):
-    """Query recusada ou com falha; nome é o errorName do Trino (ex.: PERMISSION_DENIED)."""
+    """Query recusada ou com falha; nome é o errorName do Trino (ex.: PERMISSION_DENIED).
 
-    def __init__(self, nome: str, mensagem: str, query_id: str) -> None:
-        super().__init__(f"{nome}: {mensagem}")
+    causas traz as mensagens encadeadas: é onde aparece o motivo dado pelo Polaris.
+    """
+
+    def __init__(
+        self, nome: str, mensagem: str, query_id: str, causas: tuple[str, ...] = ()
+    ) -> None:
+        super().__init__(" <- ".join((f"{nome}: {mensagem}", *causas)))
         self.nome = nome
         self.query_id = query_id
 
@@ -32,6 +37,14 @@ class ErroTrino(Exception):
 def desafio(cabecalho: str) -> dict[str, str]:
     """Endereços do WWW-Authenticate de login externo: {'redirect': url, 'token': url}."""
     return {nome: endereco for nome, endereco in DESAFIO.findall(cabecalho)}
+
+
+def causas(falha: dict[str, Any] | None) -> tuple[str, ...]:
+    """Mensagens da cadeia de causas do failureInfo, da mais externa à raiz."""
+    mensagens = []
+    while falha := (falha or {}).get("cause"):
+        mensagens.append(str(falha.get("message") or falha.get("type")))
+    return tuple(mensagens)
 
 
 def acao_do_formulario(pagina: str) -> str:
@@ -124,7 +137,12 @@ class Trino:
             corpo = resposta.json()
             self.ultima_query = corpo["id"]
             if erro := corpo.get("error"):
-                raise ErroTrino(erro["errorName"], erro["message"], corpo["id"])
+                raise ErroTrino(
+                    erro["errorName"],
+                    erro["message"],
+                    corpo["id"],
+                    causas(erro.get("failureInfo")),
+                )
             colunas = [c["name"] for c in corpo.get("columns") or []] or colunas
             linhas += [
                 dict(zip(colunas, v, strict=True)) for v in corpo.get("data") or []

@@ -155,7 +155,7 @@ Branch: `fase/F4-engines`. Decisões em [ADR 0005](adr/0005-engines-trino-spark.
 ### Aceite
 | Critério | Estado | Evidência |
 | --- | --- | --- |
-| Testes de unidade | verde (local) | 2026-12-16: `tofu test` 68 testes em 10 módulos; `helm unittest` 99 testes em 9 charts; `pytest` 56 testes (governança, auditoria do Trino, gerador, cliente da demo) |
+| Testes de unidade | verde (local) | 2026-12-16: `tofu test` 68 testes em 10 módulos; `helm unittest` 99 testes em 9 charts; `pytest` 57 testes (governança, auditoria do Trino, gerador, cliente da demo) |
 | Lint estático | verde (local) | `pre-commit run --all-files` e `scripts/lint/static.sh`, que agora renderiza também os charts oficiais do Trino e do operador |
 | Cenário 1: Spark como `svc-pipeline` grava `bronze` e `silver` | pendente | Precisa do Kind (`make up && make demo`) |
 | Cenário 2: mesma tabela no Trino e no PyIceberg, com time travel | pendente | Precisa do Kind |
