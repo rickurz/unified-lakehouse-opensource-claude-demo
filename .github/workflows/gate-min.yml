@@ -44,6 +44,17 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
           df -h /
 
+      # O runner pode trazer uma credencial própria do Docker Hub e, se ela for recusada, nem imagem
+      # pública baixa. Nesse caso o job segue anônimo (as imagens são públicas e fixadas por digest).
+      - name: Acesso ao Docker Hub
+        run: |
+          source scripts/cluster/lib.sh
+          if ! docker pull -q "$(lock_image docker.io/kindest/node)"; then
+            mkdir -p "$RUNNER_TEMP/docker-anonimo"
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-anonimo" >> "$GITHUB_ENV"
+            echo "::warning::Docker Hub recusou a configuração do runner; seguindo com acesso anônimo"
+          fi
+
       - name: make up PROFILE=min
         run: make up PROFILE=min
 
