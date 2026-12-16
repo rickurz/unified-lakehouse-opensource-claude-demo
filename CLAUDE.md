@@ -74,7 +74,7 @@ O `Makefile` é a interface única; o CI usa os mesmos alvos. Alvos de fases fut
 ```
 make tools                   # mise install + pre-commit install
 make up PROFILE=min|full     # (F1) cria Kind, aplica stacks OpenTofu, espera Argo CD Healthy, roda smoke
-make demo                    # (F5) cenários do perfil ativo
+make demo                    # (F4) cenários já implementados do perfil ativo
 make down                    # (F1) destrói tudo, sem volumes órfãos
 make gate-full               # (F9) perfil full + cenários 1–11
 make lint                    # pre-commit --all-files + scripts/lint/static.sh (tofu validate, trivy, opa check, helm|kubeconform)

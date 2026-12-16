@@ -55,3 +55,6 @@ Thumbs.db
 
 # Gerado no build da imagem do smoke PyIceberg (uv export do uv.lock)
 tests/integration/pyiceberg/requirements.txt
+
+# Jars baixados no build da imagem Spark (conferidos com pipelines/spark/jars.sha256)
+pipelines/spark/.jars/

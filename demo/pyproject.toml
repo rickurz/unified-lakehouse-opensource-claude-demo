@@ -1,0 +1,16 @@
+# Cenários de demonstração (docs/PRD.md, "Roteiro de demonstração"), rodados por make demo contra o
+# Kind. tests/ tem só os testes de unidade da biblioteca, que rodam em make test sem cluster.
+[project]
+name = "lakehouse-demo"
+version = "0.1.0"
+description = "Cenários de demonstração do Unified Lakehouse"
+requires-python = ">=3.12"
+dependencies = ["requests>=2.32", "pytest>=9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --import-mode=importlib"
+
+[tool.uv]
+package = false

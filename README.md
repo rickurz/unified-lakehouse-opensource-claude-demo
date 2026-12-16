@@ -2,7 +2,7 @@
 
 Prova de conceito executável de um **lakehouse 100% open source com segurança e governança de ponta a ponta**: do login do usuário até o objeto no storage, toda leitura é autenticada, autorizada, mascarada quando preciso e auditada. Sobe em Kind e traz uma referência para produção na AWS.
 
-> **Estado:** em construção. As fases F1 (cluster Kind, Cilium, cert-manager, Envoy Gateway e Argo CD), F2 (OpenBao + External Secrets, PostgreSQL com CloudNativePG, SeaweedFS e Keycloak com login OIDC no Argo CD) e F3 (catálogo Apache Polaris com credential vending real pelo STS do SeaweedFS e grants declarados em `governance/polaris/`) estão implementadas; as engines chegam na F4. Acompanhe em [`docs/STATUS.md`](docs/STATUS.md).
+> **Estado:** em construção. As fases F1 (cluster Kind, Cilium, cert-manager, Envoy Gateway e Argo CD), F2 (OpenBao + External Secrets, PostgreSQL com CloudNativePG, SeaweedFS e Keycloak com login OIDC no Argo CD) F3 (catálogo Apache Polaris com credential vending real pelo STS do SeaweedFS e grants declarados em `governance/polaris/`) e F4 (Trino com login OIDC e auditoria, Spark com o operador oficial, e os cenários 1 e 2) estão implementadas; OPA, Superset e o painel de auditoria chegam na F5. Acompanhe em [`docs/STATUS.md`](docs/STATUS.md).
 
 ## O que a demonstração prova
 
@@ -48,7 +48,7 @@ Detalhes, requisitos e plano de implementação: [`docs/PRD.md`](docs/PRD.md). D
 make tools                 # instala as ferramentas fixadas e os hooks de pre-commit
 make lint test             # lint estático e testes de unidade
 make up PROFILE=min        # cria o Kind e sobe a plataforma (Argo CD em https://argocd.lakehouse.localtest.me)
-make demo                  # (a partir da F5) roda os cenários do perfil
+make demo                  # roda os cenários já implementados do perfil (1 e 2 na F4)
 make credentials           # mostra os usuários de demonstração e as senhas geradas (lidas do OpenBao)
 make down                  # destrói tudo
 ```
@@ -56,6 +56,8 @@ make down                  # destrói tudo
 `make help` lista todos os alvos. Os alvos de fases ainda não implementadas falham com uma mensagem dizendo em qual fase chegam.
 
 ## Roteiro de demonstração
+
+Passo a passo para apresentar ao vivo em [`demo/`](demo/README.md).
 
 **Gate mínimo (`min`)**
 1. Ingestão governada: Spark como `svc-pipeline` grava em `bronze` e `silver` pelo Polaris.

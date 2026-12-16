@@ -70,8 +70,9 @@ credentials: ## Mostra as credenciais de demonstração geradas no bootstrap (Op
 	scripts/cluster/credentials.sh
 
 .PHONY: reset-data
-reset-data: ## Recria só os dados de demonstração
-	$(call not_implemented,F4)
+reset-data: ## Recria só os dados de demonstração (apaga as tabelas e roda a ingestão)
+	$(require_dev)
+	scripts/demo/ingest.sh --reset
 
 ##@ Demonstração e gates
 
@@ -81,8 +82,9 @@ smoke: ## Testes de integração contra o Kind (tests/smoke/<fase>/)
 	scripts/cluster/smoke.sh
 
 .PHONY: demo
-demo: ## Roteiro de demonstração do perfil ativo (cenários 1-7 ou 1-11)
-	$(call not_implemented,F5)
+demo: ## Roteiro de demonstração do perfil ativo (cenários já implementados)
+	$(require_dev)
+	scripts/demo/run.sh
 
 .PHONY: gate-full
 gate-full: ## Gate completo: perfil full em Kind + cenários 1 a 11

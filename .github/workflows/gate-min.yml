@@ -1,5 +1,6 @@
 # Gate mínimo: perfil min em Kind no runner padrão (4 vCPU, 16 GB, 14 GB de disco).
-# F1–F3: make up (cluster, bootstrap, segredos, Keycloak, Argo CD, Polaris e smoke). `make demo` (cenários 1 a 7) entra na F5.
+# make up (cluster, stacks, Argo CD e smoke) e make demo com os cenários já implementados (1 e 2 na F4;
+# 1 a 7 a partir da F5).
 name: gate-min
 
 on:
@@ -18,7 +19,7 @@ jobs:
   gate-min:
     name: gate mínimo (PROFILE=min)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PROFILE: min
       # O Argo CD sincroniza do Git: no PR, o commit e o repositório de origem do PR (inclusive forks).
@@ -36,8 +37,35 @@ jobs:
         with:
           cache: true
 
+      # As engines somam cerca de 2 GB de imagens comprimidas, e a do Spark fica também no Docker e
+      # no registro local: abre espaço apagando SDKs do runner que o gate não usa.
+      - name: Espaço em disco
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
+
       - name: make up PROFILE=min
         run: make up PROFILE=min
+
+      - name: make demo PROFILE=min
+        run: |
+          # Pico de memória dos nós durante os cenários (o job Spark é o pior caso, RNF-11).
+          peak=infra/envs/dev/.state/work/mem-peak-mib
+          echo 0 > "$peak"
+          (
+            while sleep 5; do
+              now="$(docker stats --no-stream --format '{{.MemUsage}}' $(docker ps -q --filter label=io.x-k8s.kind.cluster=lakehouse) |
+                awk '{v = $1 + 0; if ($1 ~ /GiB/) v *= 1024; s += v} END {printf "%d", s}')"
+              [ "${now:-0}" -le "$(cat "$peak")" ] || echo "$now" > "$peak"
+            done
+          ) &
+          sampler=$!
+          rc=0
+          make demo PROFILE=min || rc=$?
+          kill "$sampler" || true
+          echo "pico de memória dos nós: $(cat "$peak") MiB"
+          [ "$(cat "$peak")" -le 12288 ] || { echo "::error::pico acima de 12 GiB (RNF-11)"; exit 1; }
+          exit "$rc"
 
       - name: Recursos usados (RNF-11)
         if: always()
@@ -46,10 +74,12 @@ jobs:
           {
             echo "## Gate mínimo"
             [ -f infra/envs/dev/.state/work/up-seconds ] && echo "- Tempo de \`make up\`: $(( $(cat infra/envs/dev/.state/work/up-seconds) / 60 )) min (meta ≤ 15 min, RNF-07)"
+            echo "- Pico de memória dos nós no make demo: $(cat infra/envs/dev/.state/work/mem-peak-mib 2>/dev/null || echo '?') MiB (limite 12288, RNF-11)"
             echo "- Memória dos nós Kind (docker stats):"
             echo '```'
             docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}' $(docker ps -q --filter label=io.x-k8s.kind.cluster=lakehouse) || true
             echo '```'
+            echo "- Disco: $(df -h / | awk 'NR == 2 {print $3 " usados, " $4 " livres"}')"
             echo "- Imagens nos nós:"
             echo '```'
             for n in $(docker ps --format '{{.Names}}' --filter label=io.x-k8s.kind.cluster=lakehouse); do
@@ -75,6 +105,11 @@ jobs:
           kc -n polaris logs deploy/polaris --all-containers --tail=80 || true
           kc -n polaris logs -l app.kubernetes.io/component=governance --tail=80 || true
           kc -n seaweedfs logs -l app.kubernetes.io/component=seaweedfs-all-in-one --tail=40 | grep -i -e sts -e assume -e error || true
+          # Engines: wait-idp, coordinator e operador do Spark (o driver já sai no log do make demo).
+          kc -n trino logs deploy/trino-coordinator -c wait-idp --tail=5 || true
+          kc -n trino logs deploy/trino-coordinator -c trino-coordinator --tail=80 || true
+          kc -n spark get sparkapplications.spark.apache.org,pods || true
+          kc -n spark-operator logs deploy/spark-kubernetes-operator --tail=40 || true
           # O OpenBao em modo dev imprime o token raiz na subida: os logs dele nunca vão para o CI.
           for p in $(kc get pods -A --no-headers | awk '$1 != "openbao" && $4 != "Running" && $4 != "Completed" {print $1"/"$2}'); do
             echo "::group::logs $p"
