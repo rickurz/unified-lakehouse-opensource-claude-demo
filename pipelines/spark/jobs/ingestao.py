@@ -90,12 +90,19 @@ def para_silver(bronze: DataFrame) -> DataFrame:
 
 def grava_silver(spark: SparkSession, tabela: str, lote: int) -> None:
     bronze = spark.table(f"{CATALOGO}.bronze.{tabela}").where(F.col("_lote") == lote)
-    para_silver(bronze).createOrReplaceTempView("lote_atual")
+    alvo = f"{CATALOGO}.silver.{tabela}"
     chave = CHAVES[tabela]
-    spark.sql(
-        f"MERGE INTO {CATALOGO}.silver.{tabela} t USING lote_atual s ON t.{chave} = s.{chave} "
-        "WHEN MATCHED AND s.atualizado_em > t.atualizado_em THEN UPDATE SET * "
-        "WHEN NOT MATCHED THEN INSERT *"
+    # mergeInto, e não MERGE com view temporária: no Spark 4.1.4 a view de um DataFrame sobre tabela
+    # Iceberg não é resolvida no MERGE copy-on-write ("No plan for TableReference").
+    (
+        para_silver(bronze)
+        .alias("s")
+        .mergeInto(alvo, F.expr(f"{alvo}.{chave} = s.{chave}"))
+        .whenMatched(F.expr(f"s.atualizado_em > {alvo}.atualizado_em"))
+        .updateAll()
+        .whenNotMatched()
+        .insertAll()
+        .merge()
     )
 
 

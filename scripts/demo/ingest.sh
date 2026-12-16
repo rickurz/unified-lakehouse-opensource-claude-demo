@@ -36,11 +36,15 @@ diagnose() {
   k -n "$ns" get sparkapplications.spark.apache.org "$app" -o jsonpath='{.status}' >&2 || true
   echo >&2
   k -n "$ns" get pods,events >&2 || true
+  k -n spark-operator logs deploy/spark-kubernetes-operator --tail=20 >&2 || true
   local pod
   pod="$(driver || true)"
   # O Spark esconde credenciais no log (spark.redaction.regex).
-  [ -z "$pod" ] || k -n "$ns" logs "$pod" --tail=60 >&2 || true
-  k -n spark-operator logs deploy/spark-kubernetes-operator --tail=20 >&2 || true
+  if [ -n "$pod" ]; then
+    k -n "$ns" logs "$pod" --tail=20 >&2 || true
+    echo "--- exceções do driver (sem a pilha)" >&2
+    k -n "$ns" logs "$pod" | grep -E -e '(Exception|Error)(:|$)|^Caused by' | cut -c1-400 | tail -n 15 >&2 || true
+  fi
 }
 
 status=""
