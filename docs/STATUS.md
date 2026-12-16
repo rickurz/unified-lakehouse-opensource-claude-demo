@@ -9,7 +9,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | F0 | Repositório e tooling | concluída (PR #1, `e739cac`) |
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
 | F2 | Identidade e dados base | concluída (PR #3, `4c90c67`) |
-| F3 | Catálogo Apache Polaris | em verificação (aceite no Kind pendente) |
+| F3 | Catálogo Apache Polaris | aceite verde (PR #5, aguardando merge) |
 | F4 | Engines | não iniciada |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
 | F6 | Pipelines | não iniciada |
@@ -124,17 +124,17 @@ Branch: `fase/F3-catalogo-polaris`. Decisões em [ADR 0004](adr/0004-catalogo-po
 ### Aceite
 | Critério | Estado | Evidência |
 | --- | --- | --- |
-| Testes de unidade | verde (local) | 2026-12-15: `tofu test` 67 testes em 10 módulos (`seaweedfs-storage` 5, `keycloak-realm` 9); `helm unittest` 79 testes em 7 charts (`polaris-bootstrap` 14, `smoke-tests` 2); `pytest` do reconciliador: 35 testes (SEG-05 por lista de permitidos, roles `svc-*`, revogação de grants de tabela, arquivos de governança); hooks: 284 ok |
+| Testes de unidade | verde (local) | 2026-12-15: `tofu test` 67 testes em 10 módulos (`seaweedfs-storage` 5, `keycloak-realm` 9); `helm unittest` 79 testes em 7 charts (`polaris-bootstrap` 14, `smoke-tests` 2); `pytest` do reconciliador: 37 testes (SEG-05 por lista de permitidos, roles `svc-*`, revogação de grants de tabela, arquivos de governança); hooks: 284 ok |
 | Lint estático | verde (local) | `scripts/lint/static.sh` (tofu validate, trivy config, helm lint + kubeconform dev/prod e perfis) e `pre-commit run --all-files` |
-| Smoke PyIceberg: criar, gravar, ler, time travel | pendente | `f3/02-pyiceberg.sh` no `gate-min`: precisa de push da branch (o Argo CD sincroniza o commit publicado, ADR 0002); o Docker local não estava disponível para `make up` |
-| Usuário sem grant recebe 403 | pendente | `f3/03-grants.sh` no mesmo run (analista 403 em `raw`, 200 em `silver`; analista e data-eng 403 em `gold`) |
-| Credencial vendida só no prefixo da tabela, TTL ≤ 1 h; chave S3 só no Polaris | pendente | `f3/02-pyiceberg.sh` e `f3/01-polaris.sh` no mesmo run |
+| Smoke PyIceberg: criar, gravar, ler, time travel | verde | `gate-min` do PR #5, commit `b64cb6c` ([run 49645670536](https://github.com/rickurz/unified-lakehouse-opensource-claude-demo/actions/runs/49645670536)), 2026-12-15: `f3/02-pyiceberg.sh` como `svc-smoke`, com credencial vendida pelo STS (dois snapshots, 3 → 5 linhas, time travel de volta a 3) |
+| Usuário sem grant recebe 403 | verde | Mesmo run: `f3/03-grants.sh` (analista 403 em `raw` e 200 em `silver`; analista e `data-eng` 403 ao criar tabela em `gold`; `data-eng` cria em `bronze`) |
+| Credencial vendida só no prefixo da tabela, TTL ≤ 1 h; chave S3 só no Polaris | verde | Mesmo run: `f3/02-pyiceberg.sh` (escrita e listagem fora do prefixo negadas) e `f3/01-polaris.sh` (401 sem token, 404 nos tokens internos, nenhum ExternalSecret fora da lista lê `seaweedfs/*`); smoke 13 ok, 0 falhas (F1 a F3) |
 
 ### Orçamento de recursos (RNF-11, perfil `min`)
-Estimativa: requests +0,9 GB (Polaris 768 Mi; Job e CronJob de governança 64 Mi cada, de curta duração) e as imagens do Polaris, do admin tool e do Python slim. A medição sai do resumo do `gate-min`.
+Estimativa: requests +0,9 GB (Polaris 768 Mi; Job e CronJob de governança 64 Mi cada, de curta duração) e as imagens do Polaris, do admin tool e do Python slim. Medição: `make up` + smoke em 6m21s no runner padrão (meta ≤ 15 min, RNF-07); memória dos nós e imagens no resumo do job `gate-min`.
 
 ### Pendências
-- Rodar o `gate-min` (push da branch) e registrar aqui o run do aceite.
+- O primeiro `gate-min` (run 49642979310) pegou o `DROP ... PURGE` recusado pelo Polaris (`DROP_WITH_PURGE_ENABLED` vem desligado): a limpeza do smoke PyIceberg falhava e o `03-grants` deixava tabelas no bucket. Corrigido com `polaris.config.drop-with-purge.enabled` no catálogo (`governance/polaris/catalog.yaml`). O STS do SeaweedFS 4.57 funcionou sem troca de versão.
 - Revisões `k8s-reviewer` e `security-reviewer`: corrigidos na fase o bloqueante (`CATALOG_MANAGE_ACCESS` do `platform-admin`, sem reconciliação de drift) e os importantes: lista de permitidos no SEG-05, roles `svc-*` exclusivas, `gold` sempre protegido, governança antes dos values de ambiente e com chaves obrigatórias, revogação de grants de tabela/view, `svc-smoke` no lugar do `svc-pipeline` nos testes, tokens internos fora do Gateway, teste negativo de escopo da credencial, rede do Polaris em wave anterior, guarda de `path` no app-of-apps, egress e `polaris-db` de Prod. Menores corrigidos: PKCE, `purge_table`, imagem de teste por digest com Trivy, lista de permitidos de ExternalSecrets do storage, `username` imutável, `storage.secret` só em Dev. Aceitos com fase de saída: ADR 0004, Consequências.
 - F5: reduzir a identidade estática do SeaweedFS a `sts:AssumeRole`; ServiceMonitor do Polaris; eventos do Polaris e do job de governança no Loki.
 - F9: `sslmode=verify-full`, external ID no STS de Dev, avaliar autenticação `external` em Prod.
