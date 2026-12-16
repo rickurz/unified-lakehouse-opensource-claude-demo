@@ -10,7 +10,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
 | F2 | Identidade e dados base | concluída (PR #3, `4c90c67`) |
 | F3 | Catálogo Apache Polaris | concluída (PR #5, `4bfe858`) |
-| F4 | Engines | em andamento (falta o aceite no Kind) |
+| F4 | Engines | concluída (PR #6) |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
 | F6 | Pipelines | não iniciada |
 | F7 | Metadados e linhagem | não iniciada |
@@ -157,15 +157,16 @@ Branch: `fase/F4-engines`. Decisões em [ADR 0005](adr/0005-engines-trino-spark.
 | --- | --- | --- |
 | Testes de unidade | verde (local) | 2026-12-16: `tofu test` 68 testes em 10 módulos; `helm unittest` 99 testes em 9 charts; `pytest` 57 testes (governança, auditoria do Trino, gerador, cliente da demo) |
 | Lint estático | verde (local) | `pre-commit run --all-files` e `scripts/lint/static.sh`, que agora renderiza também os charts oficiais do Trino e do operador |
-| Cenário 1: Spark como `svc-pipeline` grava `bronze` e `silver` | pendente | Precisa do Kind (`make up && make demo`) |
-| Cenário 2: mesma tabela no Trino e no PyIceberg, com time travel | pendente | Precisa do Kind |
+| Subida e smoke no Kind | verde (CI) | 2026-12-16, [gate-min 49871513578](https://github.com/rickurz/unified-lakehouse-opensource-claude-demo/actions/runs/49871513578), commit `c7db7c3`: 16 apps Synced/Healthy em 7m58s; smoke 15 ok, 0 falha |
+| Cenário 1: Spark como `svc-pipeline` grava `bronze` e `silver` | verde (CI) | Mesma execução: 174 s, com montagem e varredura da imagem; driver e executors sem credencial de storage |
+| Cenário 2: mesma tabela no Trino e no PyIceberg, com time travel | verde (CI) | Mesma execução: 12 s; conteúdo igual ao do gerador no estado atual e na tag `lote_1` |
 
 ### Orçamento de recursos (RNF-11, perfil `min`)
-Estimativa: requests +2 Gi (Trino) e +0,4 Gi (operador); cerca de 2,3 GB a mais durante um job Spark; pico perto de 10 GB. Imagens comprimidas: Trino 1,1 GB, Spark 0,8 GB, operador 0,1 GB. O `gate-min` mede o pico durante o `make demo` e falha acima de 12 GiB.
+Medido no CI: pico de 7,1 GiB (7.280 MiB) nos nós durante o `make demo`; numa execução anterior, 7,4 GiB. O `gate-min` falha acima de 12 GiB. Imagens comprimidas (estimativa): Trino 1,1 GB, Spark 0,8 GB, operador 0,1 GB.
 
 ### Pendências
-- Aceite no Kind: cenários 1 e 2, smoke da F4, memória, imagens e tempo de subida.
-- Riscos a confirmar no Kind: operador 1.1.0 com Spark 4.1.4; STS do SeaweedFS com os clientes S3 do Trino e do Spark; netty atualizado na imagem do Spark.
+- Conferir o total de imagens contra o limite de 10 GB (RNF-11): o `gate-min` publica o número no resumo do job, mas ainda não falha por ele.
+- Spark 4.1.4: `MERGE` copy-on-write com view temporária sobre tabela Iceberg falha no planejamento ("No plan for TableReference"). Use `DataFrame.mergeInto`, como em `pipelines/spark/jobs/ingestao.py`; vale para os jobs da F6.
 - Revisões `k8s-reviewer` e `security-reviewer`: sem bloqueantes. Corrigidos: OAuth2 do Trino só no coordinator (em Prod os workers não subiriam), senha e token fora dos tracebacks do CI, logs de pod fora do papel de leitura do Argo CD, audiência obrigatória por client, RPC do Spark autenticado e cifrado, receptor de auditoria sem linhas intercaladas, pico de memória medido no CI, charts oficiais das engines no lint e testes de acesso mais estritos.
 - Aceitos com fase de saída (ADR 0005): grupos do Trino vêm do Git, e não do Keycloak (F5); tráfego interno em HTTP (F9); SBOM e assinatura da imagem do Spark (F9); autoscaling e HA em Prod (F9).
 - F5: OPA no lugar das regras do `trino-access`, com máscara e filtro de linha (até lá, quem lê `silver` vê a PII fictícia em claro); ServiceMonitor do Trino e do operador; auditoria do Trino no Loki.
