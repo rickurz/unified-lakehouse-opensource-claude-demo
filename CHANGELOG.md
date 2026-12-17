@@ -38,6 +38,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - Revisão F0–F2: os namespaces do `platform-secrets` passam para `gitops/values/base` (argocd, keycloak) e `gitops/values/dev` (postgres, seaweedfs). Em Prod, o chart não gera mais ExternalSecrets para namespaces que só existem no Kind.
 - Revisão F0–F2: digest do chart OCI do Envoy Gateway reagendado da F2 para a F9 (ADR 0003).
 
+- `gate-min` mostra no log o tamanho das imagens por nó e falha se a soma passar de 10 GB [RNF-11].
 - F4: `make up` tenta de novo quando o download da imagem do Kind falha.
 - F4: `make up` aplica a stack `config` assim que o Keycloak responde, antes de esperar as demais apps. Todo client do Keycloak declara audiência. O `data-eng` deixa de ver logs de pod no Argo CD (`role:viewer`). `platform-ingress` gera também um truststore Java com a CA de Dev. `scripts/images/build.sh` passa a montar, varrer e publicar as imagens próprias.
 - F3: Dev deixa de usar `stsUnavailable: true` (ADR 0004 revoga o item 4 da ADR 0001). O app-of-apps aceita `extraValueFiles` e resolve charts locais a partir da raiz do repositório; `platform-secrets` aceita `extraSecrets`; o chart `postgres` cria schemas; o `platform-ingress` distribui a CA de Dev (`lakehouse-dev-ca-bundle`) aos namespaces que validam o Keycloak.
