@@ -10,7 +10,7 @@ Atualizado pelo `/verify-phase` ao fim de cada fase. Plano completo em [`docs/PR
 | F1 | Cluster e base | concluída (PR #2, `3ea0c74`) |
 | F2 | Identidade e dados base | concluída (PR #3, `4c90c67`) |
 | F3 | Catálogo Apache Polaris | concluída (PR #5, `4bfe858`) |
-| F4 | Engines | concluída (PR #6) |
+| F4 | Engines | concluída (PR #6, `1130f43`) |
 | F5 | Governança essencial (gate mínimo) | não iniciada |
 | F6 | Pipelines | não iniciada |
 | F7 | Metadados e linhagem | não iniciada |
@@ -162,10 +162,9 @@ Branch: `fase/F4-engines`. Decisões em [ADR 0005](adr/0005-engines-trino-spark.
 | Cenário 2: mesma tabela no Trino e no PyIceberg, com time travel | verde (CI) | Mesma execução: 12 s; conteúdo igual ao do gerador no estado atual e na tag `lote_1` |
 
 ### Orçamento de recursos (RNF-11, perfil `min`)
-Medido no CI: pico de 7,1 GiB (7.280 MiB) nos nós durante o `make demo`; numa execução anterior, 7,4 GiB. O `gate-min` falha acima de 12 GiB. Imagens comprimidas (estimativa): Trino 1,1 GB, Spark 0,8 GB, operador 0,1 GB.
+Medido no CI: pico de memória dos nós entre 7,1 GiB (7.280 MiB) e 7,9 GiB (8.039 MiB, no PR #7) durante o `make demo`. O `gate-min` falha acima de 12 GiB. Imagens nos nós (PR #7, 2026-12-17): 2,97 + 3,04 + 0,61 = 6,62 GiB, cerca de 7,1 GB. O `gate-min` falha se a soma passar de 10 GB; sobram cerca de 2,9 GB para a F5.
 
 ### Pendências
-- Conferir o total de imagens contra o limite de 10 GB (RNF-11): o `gate-min` publica o número no resumo do job, mas ainda não falha por ele.
 - Spark 4.1.4: `MERGE` copy-on-write com view temporária sobre tabela Iceberg falha no planejamento ("No plan for TableReference"). Use `DataFrame.mergeInto`, como em `pipelines/spark/jobs/ingestao.py`; vale para os jobs da F6.
 - Revisões `k8s-reviewer` e `security-reviewer`: sem bloqueantes. Corrigidos: OAuth2 do Trino só no coordinator (em Prod os workers não subiriam), senha e token fora dos tracebacks do CI, logs de pod fora do papel de leitura do Argo CD, audiência obrigatória por client, RPC do Spark autenticado e cifrado, receptor de auditoria sem linhas intercaladas, pico de memória medido no CI, charts oficiais das engines no lint e testes de acesso mais estritos.
 - Aceitos com fase de saída (ADR 0005): grupos do Trino vêm do Git, e não do Keycloak (F5); tráfego interno em HTTP (F9); SBOM e assinatura da imagem do Spark (F9); autoscaling e HA em Prod (F9).
